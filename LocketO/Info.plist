@@ -29,7 +29,7 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSCameraUsageDescription</key>
-    <string>Locket O cần quyền Camera để chụp ảnh & Photobooth gửi lên Widget.</string>
+    <string>Locket O cần quyền Camera để chụp ảnh và Photobooth gửi lên Widget.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Locket O cần quyền Micro để thu âm Caption Ghi âm gắn lên ảnh.</string>
     <key>NSPhotoLibraryUsageDescription</key>

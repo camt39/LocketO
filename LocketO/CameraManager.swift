@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V3 Gold & Friends Edition
+//  Locket O — V4 Video & Swipe Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -13,33 +13,47 @@ final class CameraManager: NSObject, ObservableObject {
     @Published var isFlashOn = false
     @Published var isMicEnabled = true
     @Published var isUsingFrontCamera = false
-    @Published var capturedImage: UIImage?
+    @Published var isRecordingVideo = false
+    @Published var recordingSeconds: Double = 0
     @Published var zoomFactor: CGFloat = 1.0
     @Published var errorMessage: String?
 
+    var maxVideoDuration: Double = 15.0
     var onShotCaptured: ((UIImage) -> Void)?
+    var onVideoCaptured: ((URL, UIImage, Double) -> Void)?
 
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.camtu.locketo.camera.queue")
     private let photoOutput = AVCapturePhotoOutput()
-    private var currentInput: AVCaptureDeviceInput?
+    private let movieOutput = AVCaptureMovieFileOutput()
+
+    private var currentVideoInput: AVCaptureDeviceInput?
+    private var currentAudioInput: AVCaptureDeviceInput?
     private var isConfigured = false
+    private var recordTimer: Timer?
+    private var recordStartDate: Date?
 
     func checkPermissionsAndStart() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             DispatchQueue.main.async { self.isAuthorized = true }
-            startSession()
+            requestMicAndStart()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 DispatchQueue.main.async { self.isAuthorized = granted }
-                if granted { self.startSession() }
+                if granted { self.requestMicAndStart() }
             }
         default:
             DispatchQueue.main.async {
                 self.isAuthorized = false
                 self.errorMessage = "Vui lòng cấp quyền Camera trong Cài đặt iPhone."
             }
+        }
+    }
+
+    private func requestMicAndStart() {
+        AVAudioApplication.requestRecordPermission { _ in
+            self.startSession()
         }
     }
 
@@ -64,25 +78,40 @@ final class CameraManager: NSObject, ObservableObject {
 
     private func configureSession(position: AVCaptureDevice.Position) {
         session.beginConfiguration()
-        session.sessionPreset = .photo
+        session.sessionPreset = .high
 
-        if let current = currentInput {
+        if let current = currentVideoInput {
             session.removeInput(current)
         }
 
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
-              let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input) else {
+        guard let videoDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
+              let videoInput = try? AVCaptureDeviceInput(device: videoDevice),
+              session.canAddInput(videoInput) else {
             session.commitConfiguration()
             return
         }
 
-        session.addInput(input)
-        currentInput = input
+        session.addInput(videoInput)
+        currentVideoInput = videoInput
 
-        if !isConfigured && session.canAddOutput(photoOutput) {
-            session.addOutput(photoOutput)
-            photoOutput.isHighResolutionCaptureEnabled = true
+        // Attach Microphone for Video Recording
+        if currentAudioInput == nil,
+           let audioDevice = AVCaptureDevice.default(for: .audio),
+           let audioInput = try? AVCaptureDeviceInput(device: audioDevice),
+           session.canAddInput(audioInput) {
+            session.addInput(audioInput)
+            currentAudioInput = audioInput
+        }
+
+        if !isConfigured {
+            if session.canAddOutput(photoOutput) {
+                session.addOutput(photoOutput)
+                photoOutput.isHighResolutionCaptureEnabled = true
+            }
+            if session.canAddOutput(movieOutput) {
+                session.addOutput(movieOutput)
+                movieOutput.maxRecordedDuration = CMTime(seconds: maxVideoDuration, preferredTimescale: 600)
+            }
         }
 
         session.commitConfiguration()
@@ -90,6 +119,7 @@ final class CameraManager: NSObject, ObservableObject {
     }
 
     func flipCamera() {
+        guard !isRecordingVideo else { return }
         let nextFront = !isUsingFrontCamera
         DispatchQueue.main.async {
             self.isUsingFrontCamera = nextFront
@@ -110,7 +140,7 @@ final class CameraManager: NSObject, ObservableObject {
 
     func setZoom(_ factor: CGFloat) {
         sessionQueue.async {
-            guard let device = self.currentInput?.device else { return }
+            guard let device = self.currentVideoInput?.device else { return }
             let clamped = max(1.0, min(factor, min(device.activeFormat.videoMaxZoomFactor, 5.0)))
             do {
                 try device.lockForConfiguration()
@@ -123,6 +153,7 @@ final class CameraManager: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Take Photo
     func capturePhoto() {
         sessionQueue.async {
             let settings = AVCapturePhotoSettings()
@@ -130,6 +161,68 @@ final class CameraManager: NSObject, ObservableObject {
                 settings.flashMode = self.isFlashOn ? .on : .off
             }
             self.photoOutput.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    // MARK: - Record Video
+    func startRecordingVideo() {
+        sessionQueue.async {
+            guard !self.movieOutput.isRecording else { return }
+
+            // Configure torch if back camera + flash on
+            if !self.isUsingFrontCamera, self.isFlashOn, let device = self.currentVideoInput?.device, device.hasTorch {
+                try? device.lockForConfiguration()
+                try? device.setTorchModeOn(level: 0.7)
+                device.unlockForConfiguration()
+            }
+
+            // Respect Mic toggle
+            if let audioConn = self.movieOutput.connection(with: .audio) {
+                audioConn.isEnabled = self.isMicEnabled
+            }
+            if let videoConn = self.movieOutput.connection(with: .video) {
+                if videoConn.isVideoMirroringSupported {
+                    videoConn.isVideoMirrored = self.isUsingFrontCamera
+                }
+            }
+
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("locketo_rec_\(UUID().uuidString).mov")
+            self.movieOutput.maxRecordedDuration = CMTime(seconds: self.maxVideoDuration, preferredTimescale: 600)
+            self.movieOutput.startRecording(to: tempURL, recordingDelegate: self)
+
+            DispatchQueue.main.async {
+                self.isRecordingVideo = true
+                self.recordingSeconds = 0
+                self.recordStartDate = Date()
+                self.recordTimer?.invalidate()
+                self.recordTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                    guard let self, let start = self.recordStartDate else { return }
+                    let elapsed = Date().timeIntervalSince(start)
+                    self.recordingSeconds = min(elapsed, self.maxVideoDuration)
+                    if elapsed >= self.maxVideoDuration {
+                        self.stopRecordingVideo()
+                    }
+                }
+            }
+        }
+    }
+
+    func stopRecordingVideo() {
+        sessionQueue.async {
+            if let device = self.currentVideoInput?.device, device.hasTorch && device.torchMode != .off {
+                try? device.lockForConfiguration()
+                device.torchMode = .off
+                device.unlockForConfiguration()
+            }
+            if self.movieOutput.isRecording {
+                self.movieOutput.stopRecording()
+            }
+        }
+        DispatchQueue.main.async {
+            self.recordTimer?.invalidate()
+            self.recordTimer = nil
+            self.isRecordingVideo = false
         }
     }
 }
@@ -147,10 +240,29 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         }
 
         DispatchQueue.main.async {
-            if let callback = self.onShotCaptured {
-                callback(image)
-            } else {
-                self.capturedImage = image
+            self.onShotCaptured?(image)
+        }
+    }
+}
+
+extension CameraManager: AVCaptureFileOutputRecordingDelegate {
+    func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
+        let asset = AVURLAsset(url: outputFileURL)
+        let duration = CMTimeGetSeconds(asset.duration)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        let time = CMTime(seconds: 0.1, preferredTimescale: 600)
+        var thumb = UIImage(systemName: "video.fill") ?? UIImage()
+        if let cg = try? generator.copyCGImage(at: time, actualTime: nil) {
+            thumb = UIImage(cgImage: cg).fixedOrientation().croppedToSquare()
+        }
+
+        DispatchQueue.main.async {
+            self.isRecordingVideo = false
+            self.recordTimer?.invalidate()
+            self.recordTimer = nil
+            if duration >= 0.3 {
+                self.onVideoCaptured?(outputFileURL, thumb, duration.isFinite ? duration : 1.0)
             }
         }
     }

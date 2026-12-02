@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V3 Gold & Friends Edition
+//  Locket O — V4 Video & Swipe Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -34,6 +34,13 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
         case .mono: return "#FFFFFF"
         }
     }
+}
+
+enum CaptureMode: String, CaseIterable, Identifiable {
+    case photo = "Ảnh"
+    case video = "Video"
+
+    var id: String { rawValue }
 }
 
 enum CameraFilterType: String, Codable, CaseIterable, Identifiable {
@@ -213,7 +220,7 @@ struct FriendProfile: Codable, Identifiable, Equatable, Hashable {
 }
 
 struct FriendRequestItem: Codable, Identifiable, Equatable {
-    var id: String // friendship row id
+    var id: String
     var requesterID: String
     var requesterName: String
     var requesterCode: String
@@ -223,6 +230,8 @@ struct FriendRequestItem: Codable, Identifiable, Equatable {
 struct LocketPost: Codable, Identifiable, Equatable {
     var id: UUID
     var imageFileName: String
+    var videoFileName: String?
+    var videoDuration: Double
     var remoteImageURL: String?
     var caption: String
     var captionStyle: CaptionStyle
@@ -236,9 +245,15 @@ struct LocketPost: Codable, Identifiable, Equatable {
     var createdAt: Date
     var reactions: [String: Int]
 
+    var isVideo: Bool {
+        videoFileName != nil
+    }
+
     init(
         id: UUID = UUID(),
         imageFileName: String,
+        videoFileName: String? = nil,
+        videoDuration: Double = 0,
         remoteImageURL: String? = nil,
         caption: String,
         captionStyle: CaptionStyle = CaptionStyle.presets[0],
@@ -254,6 +269,8 @@ struct LocketPost: Codable, Identifiable, Equatable {
     ) {
         self.id = id
         self.imageFileName = imageFileName
+        self.videoFileName = videoFileName
+        self.videoDuration = videoDuration
         self.remoteImageURL = remoteImageURL
         self.caption = caption
         self.captionStyle = captionStyle
@@ -266,6 +283,33 @@ struct LocketPost: Codable, Identifiable, Equatable {
         self.recipientIDs = recipientIDs
         self.createdAt = createdAt
         self.reactions = reactions
+    }
+
+    // Backward-compatible decoder for V3 posts that didn't have videoFileName/videoDuration
+    enum CodingKeys: String, CodingKey {
+        case id, imageFileName, videoFileName, videoDuration, remoteImageURL, caption, captionStyle
+        case voiceFileName, voiceDuration, stickerEmoji, filterName, authorID, authorName
+        case recipientIDs, createdAt, reactions
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        imageFileName = try c.decode(String.self, forKey: .imageFileName)
+        videoFileName = try c.decodeIfPresent(String.self, forKey: .videoFileName)
+        videoDuration = try c.decodeIfPresent(Double.self, forKey: .videoDuration) ?? 0
+        remoteImageURL = try c.decodeIfPresent(String.self, forKey: .remoteImageURL)
+        caption = try c.decodeIfPresent(String.self, forKey: .caption) ?? ""
+        captionStyle = try c.decodeIfPresent(CaptionStyle.self, forKey: .captionStyle) ?? CaptionStyle.presets[0]
+        voiceFileName = try c.decodeIfPresent(String.self, forKey: .voiceFileName)
+        voiceDuration = try c.decodeIfPresent(Double.self, forKey: .voiceDuration) ?? 0
+        stickerEmoji = try c.decodeIfPresent(String.self, forKey: .stickerEmoji)
+        filterName = try c.decodeIfPresent(String.self, forKey: .filterName)
+        authorID = try c.decodeIfPresent(String.self, forKey: .authorID)
+        authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? "CamTu"
+        recipientIDs = try c.decodeIfPresent([String].self, forKey: .recipientIDs) ?? []
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        reactions = try c.decodeIfPresent([String: Int].self, forKey: .reactions) ?? [:]
     }
 }
 

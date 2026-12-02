@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V3 Gold & Friends Edition
+//  Locket O — V4 Video & Swipe Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================

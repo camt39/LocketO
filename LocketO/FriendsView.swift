@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V3 Gold & Friends Edition
+//  Locket O — V4 Video & Swipe Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -9,9 +9,9 @@ import SwiftUI
 struct FriendsView: View {
     @ObservedObject var cloud: CloudSyncManager
     var accentColor: Color
+    var onBackToCamera: (() -> Void)? = nil
     var onToast: (String) -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @State private var friendCodeInput: String = ""
     @State private var emailInput: String = ""
     @State private var passwordInput: String = ""
@@ -19,9 +19,8 @@ struct FriendsView: View {
     @State private var feedbackText: String?
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
-                // 1. My Friend Code Card
                 Section("Mã kết bạn của bạn") {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
@@ -47,7 +46,6 @@ struct FriendsView: View {
                     .padding(.vertical, 4)
                 }
 
-                // 2. Add Friend by Code
                 Section("Thêm bạn mới") {
                     HStack {
                         TextField("Nhập mã bạn bè (VD: CAMTU-1234)", text: $friendCodeInput)
@@ -78,19 +76,14 @@ struct FriendsView: View {
                     }
                 }
 
-                // 3. Incoming Friend Requests
                 if !cloud.incomingRequests.isEmpty {
                     Section("Lời mời kết bạn (\(cloud.incomingRequests.count))") {
                         ForEach(cloud.incomingRequests) { req in
                             HStack {
-                                Text(req.requesterEmoji)
-                                    .font(.title2)
+                                Text(req.requesterEmoji).font(.title2)
                                 VStack(alignment: .leading) {
-                                    Text(req.requesterName)
-                                        .fontWeight(.semibold)
-                                    Text(req.requesterCode)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                    Text(req.requesterName).fontWeight(.semibold)
+                                    Text(req.requesterCode).font(.caption).foregroundColor(.secondary)
                                 }
                                 Spacer()
                                 Button("Chấp nhận") {
@@ -103,8 +96,7 @@ struct FriendsView: View {
                                 Button {
                                     Task { await cloud.respondToRequest(req, accept: false) }
                                 } label: {
-                                    Image(systemName: "xmark")
-                                        .foregroundColor(.red)
+                                    Image(systemName: "xmark").foregroundColor(.red)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -112,7 +104,6 @@ struct FriendsView: View {
                     }
                 }
 
-                // 4. Friends List
                 Section("Bạn bè (\(cloud.friends.count))") {
                     if cloud.friends.isEmpty {
                         Text("Chưa có bạn bè nào. Hãy nhập mã kết bạn ở trên hoặc chia sẻ mã của bạn!")
@@ -128,24 +119,20 @@ struct FriendsView: View {
                                     .clipShape(Circle())
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 4) {
-                                        Text(friend.displayName)
-                                            .fontWeight(.semibold)
+                                        Text(friend.displayName).fontWeight(.semibold)
                                         if friend.isGold {
                                             Image(systemName: "crown.fill")
                                                 .font(.caption2)
                                                 .foregroundColor(accentColor)
                                         }
                                     }
-                                    Text(friend.friendCode)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                    Text(friend.friendCode).font(.caption).foregroundColor(.secondary)
                                 }
                                 Spacer()
                                 Button(role: .destructive) {
                                     Task { await cloud.removeFriend(friend) }
                                 } label: {
-                                    Image(systemName: "person.badge.minus")
-                                        .foregroundColor(.red.opacity(0.8))
+                                    Image(systemName: "person.badge.minus").foregroundColor(.red.opacity(0.8))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -153,14 +140,13 @@ struct FriendsView: View {
                     }
                 }
 
-                // 5. Cloud Account Section (Supabase Online Sync)
                 Section("Đồng bộ Online (Gửi ảnh giữa nhiều máy)") {
                     if !SharedStore.shared.isCloudConfigured {
                         VStack(alignment: .leading, spacing: 6) {
                             Label("Đang ở chế độ Cục bộ (Offline)", systemImage: "wifi.slash")
                                 .font(.subheadline.bold())
                                 .foregroundColor(.orange)
-                            Text("Để kết bạn và gửi ảnh qua lại với iPhone khác, hãy vào Cài đặt ⚙️ → Máy chủ Supabase để dán URL và Anon Key miễn phí.")
+                            Text("Để kết bạn và gửi ảnh qua lại với iPhone khác, vào Cài đặt ⚙️ → Máy chủ Supabase để dán URL và Anon Key miễn phí.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -168,12 +154,8 @@ struct FriendsView: View {
                     } else if cloud.isSignedIn {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Đã kết nối Online 🟢")
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(.green)
-                                Text(SharedStore.shared.authEmail ?? "")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                Text("Đã kết nối Online 🟢").font(.subheadline.bold()).foregroundColor(.green)
+                                Text(SharedStore.shared.authEmail ?? "").font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
                             Button("Đồng bộ") {
@@ -229,10 +211,19 @@ struct FriendsView: View {
             .navigationTitle("Bạn bè")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Xong") { dismiss() }
-                        .foregroundColor(accentColor)
-                        .fontWeight(.bold)
+                if let onBackToCamera {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button {
+                            onBackToCamera()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("Camera")
+                                Image(systemName: "chevron.right")
+                            }
+                            .foregroundColor(accentColor)
+                            .fontWeight(.semibold)
+                        }
+                    }
                 }
             }
             .task {

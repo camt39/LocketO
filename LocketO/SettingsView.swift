@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V3 Gold & Friends Edition
+//  Locket O — V4 Video & Swipe Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -132,7 +132,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("3.0.0 • \(AppSignature.editionTag)")
+                        Text("4.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }

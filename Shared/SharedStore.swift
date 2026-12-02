@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V3 Gold & Friends Edition
+//  Locket O — V4 Video & Swipe Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -55,6 +55,14 @@ final class SharedStore {
         return dir
     }
 
+    var videosFolderURL: URL {
+        let dir = containerURL.appendingPathComponent("LocketOVideos", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
     var audioFolderURL: URL {
         let dir = containerURL.appendingPathComponent("LocketOAudio", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
@@ -63,7 +71,7 @@ final class SharedStore {
         return dir
     }
 
-    // MARK: - Cloud / Supabase Config
+    // MARK: - Cloud Config
     var supabaseURL: String {
         get {
             let saved = userDefaults.string(forKey: supabaseURLKey) ?? ""
@@ -166,7 +174,7 @@ final class SharedStore {
         set { userDefaults.set(newValue, forKey: widgetFrameURLKey) }
     }
 
-    // MARK: - Friends Local Cache
+    // MARK: - Friends Cache
     func loadFriends() -> [FriendProfile] {
         guard let data = userDefaults.data(forKey: friendsKey),
               let decoded = try? JSONDecoder().decode([FriendProfile].self, from: data) else {
@@ -181,7 +189,7 @@ final class SharedStore {
         }
     }
 
-    // MARK: - Posts CRUD
+    // MARK: - Posts CRUD (Photo & Video)
     func loadPosts() -> [LocketPost] {
         if let data = userDefaults.data(forKey: postsKey),
            let decoded = try? JSONDecoder().decode([LocketPost].self, from: data) {
@@ -205,6 +213,8 @@ final class SharedStore {
     func addPost(
         id: UUID = UUID(),
         image: UIImage,
+        tempVideoURL: URL? = nil,
+        videoDuration: Double = 0,
         remoteImageURL: String? = nil,
         caption: String,
         style: CaptionStyle,
@@ -226,6 +236,16 @@ final class SharedStore {
             return nil
         }
 
+        var savedVideoName: String? = nil
+        if let tempVideoURL, FileManager.default.fileExists(atPath: tempVideoURL.path) {
+            let vidName = "\(id.uuidString).mov"
+            let destURL = videosFolderURL.appendingPathComponent(vidName)
+            try? FileManager.default.removeItem(at: destURL)
+            if (try? FileManager.default.copyItem(at: tempVideoURL, to: destURL)) != nil {
+                savedVideoName = vidName
+            }
+        }
+
         var savedAudioName: String? = nil
         if let tempAudioURL, FileManager.default.fileExists(atPath: tempAudioURL.path) {
             let audioName = "\(id.uuidString).m4a"
@@ -239,6 +259,8 @@ final class SharedStore {
         let post = LocketPost(
             id: id,
             imageFileName: fileName,
+            videoFileName: savedVideoName,
+            videoDuration: videoDuration,
             remoteImageURL: remoteImageURL,
             caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
             captionStyle: style,
@@ -269,6 +291,10 @@ final class SharedStore {
     func deletePost(_ post: LocketPost) {
         let fileURL = imagesFolderURL.appendingPathComponent(post.imageFileName)
         try? FileManager.default.removeItem(at: fileURL)
+        if let vid = post.videoFileName {
+            let vidURL = videosFolderURL.appendingPathComponent(vid)
+            try? FileManager.default.removeItem(at: vidURL)
+        }
         if let voice = post.voiceFileName {
             let audioURL = audioFolderURL.appendingPathComponent(voice)
             try? FileManager.default.removeItem(at: audioURL)
@@ -298,6 +324,10 @@ final class SharedStore {
         let fileURL = imagesFolderURL.appendingPathComponent(fileName)
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
         return UIImage(data: data)
+    }
+
+    func videoURL(fileName: String) -> URL {
+        videosFolderURL.appendingPathComponent(fileName)
     }
 
     func audioURL(fileName: String) -> URL {

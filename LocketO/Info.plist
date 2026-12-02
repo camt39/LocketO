@@ -25,17 +25,17 @@
     <key>LocketOAuthor</key>
     <string>@camtu</string>
     <key>LocketOSignature</key>
-    <string>LOCKET-O-V3-FRIENDS-BY-CAMTU-2026</string>
+    <string>LOCKET-O-V4-VIDEO-SWIPE-BY-CAMTU-2026</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSCameraUsageDescription</key>
-    <string>Locket O cần quyền Camera để chụp ảnh và Photobooth gửi cho bạn bè.</string>
+    <string>Locket O cần quyền Camera để chụp ảnh, quay video và Photobooth gửi cho bạn bè.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Locket O cần quyền Micro để thu âm Caption Ghi âm gắn lên ảnh.</string>
+    <string>Locket O cần quyền Micro để thu âm khi quay video và tạo Caption Ghi âm.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Locket O cần quyền Thư viện ảnh để chọn ảnh gửi lên Widget và bạn bè.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
-    <string>Locket O cần quyền lưu ảnh vào Thư viện của bạn.</string>
+    <string>Locket O cần quyền lưu ảnh và video vào Thư viện của bạn.</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

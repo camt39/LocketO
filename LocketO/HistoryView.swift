@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V4 Video & Swipe Edition
+//  Locket O — V5 Smooth & Fast Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -39,7 +39,7 @@ struct HistoryView: View {
                         ) {
                             ForEach(posts) { post in
                                 ZStack {
-                                    if let img = SharedStore.shared.loadImage(fileName: post.imageFileName) {
+                                    if let img = SharedStore.shared.loadThumbnail(fileName: post.imageFileName) {
                                         Image(uiImage: img)
                                             .resizable()
                                             .scaledToFill()

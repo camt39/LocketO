@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V4 Video & Swipe Edition
+//  Locket O — V5 Smooth & Fast Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -14,9 +14,8 @@ struct ContentView: View {
     @State private var posts: [LocketPost] = SharedStore.shared.loadPosts()
 
     // 2D Swipe Navigation State:
-    // Horizontal TabView: 0 = Bạn bè (trái) | 1 = Camera & Bảng tin dọc (giữa) | 2 = Lưới ảnh (phải)
+    // Tab 0 = Bạn bè (trái) | Tab 1 = Camera & Bảng tin dọc (giữa) | Tab 2 = Lưới ảnh (phải)
     @State private var selectedTab: Int = 1
-    // Vertical Paging inside Tab 1: "camera" | post.id.uuidString | "empty_feed"
     @State private var activePageID: String? = "camera"
 
     @State private var selectedFriendFilterID: String? = nil
@@ -26,14 +25,17 @@ struct ContentView: View {
     @State private var accentColor: Color = Color(hex: SharedStore.shared.cameraTheme.accentHex)
     @State private var isGoldBadge: Bool = SharedStore.shared.isGoldBadgeEnabled
 
+    // Unified Shutter Gesture State (Zero lag tap vs hold!)
+    @State private var isShutterPressed: Bool = false
+    @State private var holdVideoWorkItem: DispatchWorkItem?
+
     // Capture & Video State
-    @State private var captureMode: CaptureMode = .photo
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var rawCapturedImage: UIImage?
     @State private var previewImage: UIImage?
     @State private var previewVideoURL: URL?
     @State private var previewVideoDuration: Double = 0
-    @State private var isVideoMuted: Bool = false // Speaker toggle for video playback!
+    @State private var isVideoMuted: Bool = false
 
     @State private var selectedFilter: CameraFilterType = .original
     @State private var baseZoomFactor: CGFloat = 1.0
@@ -71,11 +73,9 @@ struct ContentView: View {
             Color.black.ignoresSafeArea()
 
             if isEditingCapture {
-                // Full-screen Capture Editor (locks horizontal/vertical swipes so you can edit & swipe filters smoothly)
                 captureEditorView
                     .transition(.opacity)
             } else {
-                // 3-Tab Horizontal Swipe: [0: Bạn bè] <-> [1: Camera + Bảng tin dọc] <-> [2: Lưới ảnh]
                 TabView(selection: $selectedTab) {
                     FriendsView(
                         cloud: cloud,
@@ -112,7 +112,6 @@ struct ContentView: View {
                 .ignoresSafeArea()
             }
 
-            // Floating Toast Banner
             if let toast = toastMessage {
                 VStack {
                     Text(toast)
@@ -122,7 +121,6 @@ struct ContentView: View {
                         .padding(.vertical, 10)
                         .background(accentColor)
                         .clipShape(Capsule())
-                        .shadow(radius: 10)
                         .padding(.top, 56)
                     Spacer()
                 }
@@ -209,39 +207,20 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
-    // MARK: - PAGE 0: LIVE CAMERA SCREEN
+    // MARK: - PAGE 0: LIVE CAMERA SCREEN (Clean, no redundant Video tab!)
     private var cameraPage: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             topBar
 
-            Spacer(minLength: 2)
+            Spacer(minLength: 4)
 
             liveCameraViewfinder
 
             if ptbLayout != .single {
                 ptbProgressBar
-            } else {
-                // Quick Photo / Video mode switch (Locket style)
-                HStack(spacing: 6) {
-                    ForEach(CaptureMode.allCases) { mode in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                captureMode = mode
-                            }
-                        } label: {
-                            Text(mode.rawValue)
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                .foregroundColor(captureMode == mode ? .black : .white.opacity(0.75))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 6)
-                                .background(captureMode == mode ? accentColor : Color.white.opacity(0.12))
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
             }
 
-            Spacer(minLength: 2)
+            Spacer(minLength: 4)
 
             cameraBottomControls
 
@@ -252,7 +231,7 @@ struct ContentView: View {
         .padding(.bottom, 26)
     }
 
-    // MARK: - EMPTY FEED PAGE (So swiping UP always gives instant visual feedback!)
+    // MARK: - EMPTY FEED PAGE
     private var emptyFeedPage: some View {
         VStack(spacing: 16) {
             HStack {
@@ -283,7 +262,7 @@ struct ContentView: View {
             Text("Chưa có ảnh hay video nào")
                 .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
-            Text("Vuốt xuống để quay lại Camera chụp tấm đầu tiên hoặc quay video gửi lên Widget!")
+            Text("Vuốt xuống để quay lại Camera — chạm để chụp ảnh hoặc nhấn giữ nút tròn để quay video!")
                 .font(.system(size: 14, design: .rounded))
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
@@ -307,7 +286,7 @@ struct ContentView: View {
         .padding(.horizontal, 16)
     }
 
-    // MARK: - FULL-SCREEN CAPTURE EDITOR (Photo OR Recorded Video)
+    // MARK: - FULL-SCREEN CAPTURE EDITOR
     private var captureEditorView: some View {
         VStack(spacing: 12) {
             HStack {
@@ -329,7 +308,6 @@ struct ContentView: View {
 
             Spacer(minLength: 2)
 
-            // Square Preview Card (Video Loop OR Photo)
             GeometryReader { geo in
                 let side = geo.size.width
                 ZStack {
@@ -338,7 +316,6 @@ struct ContentView: View {
                             .frame(width: side, height: side)
                             .clipped()
 
-                        // Speaker button on Video Preview!
                         VStack {
                             HStack {
                                 Button {
@@ -379,14 +356,12 @@ struct ContentView: View {
                                 Spacer()
                                 Text(selectedSticker.emoji)
                                     .font(.system(size: 46))
-                                    .shadow(radius: 6)
                                     .padding(18)
                             }
                             Spacer()
                         }
                     }
 
-                    // Voice Preview button (for photo voice caption)
                     if previewVideoURL == nil, let recURL = audio.recordedURL, !audio.isRecording {
                         VStack {
                             HStack {
@@ -411,7 +386,6 @@ struct ContentView: View {
                         }
                     }
 
-                    // Caption Field Overlay
                     VStack {
                         Spacer()
                         HStack(spacing: 6) {
@@ -457,7 +431,6 @@ struct ContentView: View {
 
             Spacer(minLength: 2)
 
-            // Editor Bottom Controls: Cancel | Send | Save
             HStack {
                 Button {
                     resetEditor()
@@ -481,7 +454,6 @@ struct ContentView: View {
                         .frame(width: 78, height: 78)
                         .background(accentColor)
                         .clipShape(Circle())
-                        .shadow(color: accentColor.opacity(0.45), radius: 12)
                 }
 
                 Spacer()
@@ -503,7 +475,7 @@ struct ContentView: View {
         .padding(.horizontal, 16)
     }
 
-    // MARK: - PAGE 1..N: FULL-SCREEN FEED POST (With Video Playback + Speaker Icon!)
+    // MARK: - PAGE 1..N: FULL-SCREEN FEED POST (Static shortTimeAgo, zero lag!)
     @ViewBuilder
     private func feedPostPage(_ post: LocketPost) -> some View {
         let isThisPageVisible = (selectedTab == 1 && activePageID == post.id.uuidString)
@@ -561,7 +533,6 @@ struct ContentView: View {
 
             Spacer(minLength: 4)
 
-            // Post Square Card (Video Player OR Image)
             GeometryReader { geo in
                 let side = geo.size.width
                 ZStack {
@@ -575,7 +546,6 @@ struct ContentView: View {
                         .frame(width: side, height: side)
                         .clipped()
 
-                        // SPEAKER ICON ON VIDEO POST!
                         VStack {
                             HStack {
                                 Button {
@@ -650,13 +620,14 @@ struct ContentView: View {
             }
             .aspectRatio(1, contentMode: .fit)
 
+            // Static phút / giờ / ngày — NO ticking seconds!
             HStack(spacing: 8) {
                 Text(post.authorName)
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                 Text("•")
                     .foregroundColor(.gray)
-                Text(post.createdAt, style: .relative)
+                Text(post.createdAt.shortTimeAgo())
                     .font(.system(size: 14, design: .rounded))
                     .foregroundColor(.gray)
             }
@@ -773,7 +744,7 @@ struct ContentView: View {
         return "Tất cả bạn bè"
     }
 
-    // MARK: - Top Bar (Synced with Horizontal Swipe Tabs!)
+    // MARK: - Top Bar
     private var topBar: some View {
         HStack {
             Button {
@@ -795,7 +766,6 @@ struct ContentView: View {
 
             Spacer()
 
-            // Tap or Swipe Right to open Friends Tab (Tab 0)
             Button {
                 withAnimation(.spring()) { selectedTab = 0 }
             } label: {
@@ -829,7 +799,6 @@ struct ContentView: View {
 
             Spacer()
 
-            // Tap or Swipe Left to open Grid Tab (Tab 2)
             Button {
                 withAnimation(.spring()) { selectedTab = 2 }
             } label: {
@@ -855,7 +824,7 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Live Camera Viewfinder (NO useless speaker icon here!)
+    // MARK: - Live Camera Viewfinder
     private var liveCameraViewfinder: some View {
         GeometryReader { geo in
             let side = geo.size.width
@@ -891,7 +860,6 @@ struct ContentView: View {
                     .background(Color(hex: "#161618"))
                 }
 
-                // Clean Camera HUD: Flash & Mic (top-left), Recording timer (top-center), Zoom (bottom-center), Filter/PTB (bottom-right)
                 VStack {
                     HStack(alignment: .top) {
                         VStack(spacing: 10) {
@@ -921,6 +889,7 @@ struct ContentView: View {
 
                         Spacer()
 
+                        // Only shows timer when ACTUALLY recording video (> 0.28s hold)!
                         if camera.isRecordingVideo {
                             HStack(spacing: 6) {
                                 Circle()
@@ -993,7 +962,7 @@ struct ContentView: View {
         .aspectRatio(1, contentMode: .fit)
     }
 
-    // MARK: - Camera Bottom Controls (Tap = Photo, Tap in Video Mode or Long-Press = Record Video!)
+    // MARK: - Unified Shutter Controls (Clean Tap = Instant Photo | Hold >0.28s = Smooth Video!)
     private var cameraBottomControls: some View {
         HStack {
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
@@ -1008,7 +977,6 @@ struct ContentView: View {
 
             Spacer()
 
-            // Shutter Button with Live Video Progress Ring
             ZStack {
                 Circle()
                     .stroke(camera.isRecordingVideo ? Color.red.opacity(0.35) : accentColor, lineWidth: 5)
@@ -1020,37 +988,46 @@ struct ContentView: View {
                         .stroke(Color.red, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .frame(width: 86, height: 86)
-                        .animation(.linear(duration: 0.1), value: camera.recordingSeconds)
                 }
 
-                if camera.isRecordingVideo {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.red)
-                        .frame(width: 34, height: 34)
-                } else {
-                    Circle()
-                        .fill(captureMode == .video ? Color.red : Color.white)
-                        .frame(width: 68, height: 68)
-                }
+                Circle()
+                    .fill(camera.isRecordingVideo ? Color.red : Color.white)
+                    .frame(width: camera.isRecordingVideo ? 52 : 68, height: camera.isRecordingVideo ? 52 : 68)
+                    .scaleEffect(isShutterPressed && !camera.isRecordingVideo ? 0.90 : 1.0)
+                    .animation(.easeOut(duration: 0.12), value: isShutterPressed)
+                    .animation(.easeOut(duration: 0.15), value: camera.isRecordingVideo)
             }
-            .onTapGesture {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                if camera.isRecordingVideo {
-                    camera.stopRecordingVideo()
-                } else if captureMode == .video {
-                    camera.startRecordingVideo()
-                } else {
-                    camera.capturePhoto()
-                }
-            }
-            .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
-                if pressing && !camera.isRecordingVideo && ptbLayout == .single {
-                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                    camera.startRecordingVideo()
-                } else if !pressing && camera.isRecordingVideo && captureMode == .photo {
-                    camera.stopRecordingVideo()
-                }
-            }, perform: {})
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isShutterPressed else { return }
+                        isShutterPressed = true
+
+                        // Only allow hold-to-video when NOT in multi-shot Photobooth mode
+                        if ptbLayout == .single {
+                            let work = DispatchWorkItem {
+                                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                                camera.startRecordingVideo()
+                            }
+                            holdVideoWorkItem = work
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+                        }
+                    }
+                    .onEnded { _ in
+                        isShutterPressed = false
+                        holdVideoWorkItem?.cancel()
+                        holdVideoWorkItem = nil
+
+                        if camera.isRecordingVideo {
+                            camera.stopRecordingVideo()
+                        } else {
+                            // Released before 0.28s -> Instant Photo, ZERO video pipeline overhead!
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            camera.capturePhoto()
+                        }
+                    }
+            )
 
             Spacer()
 
@@ -1282,9 +1259,8 @@ struct ContentView: View {
                     .pickerStyle(.segmented)
                     .onChange(of: ptbLayout) { _, _ in
                         ptbShots.removeAll()
-                        if ptbLayout != .single {
-                            captureMode = .photo
-                            if ptbTheme == .none { ptbTheme = .classicWhite }
+                        if ptbLayout != .single && ptbTheme == .none {
+                            ptbTheme = .classicWhite
                         }
                     }
 

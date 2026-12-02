@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V4 Video & Swipe Edition
+//  Locket O — V5 Smooth & Fast Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -10,6 +10,9 @@ import WidgetKit
 
 final class SharedStore {
     static let shared = SharedStore()
+
+    private let imageCache = NSCache<NSString, UIImage>()
+    private let thumbCache = NSCache<NSString, UIImage>()
 
     private let postsKey = "locketo_posts_v3"
     private let legacyPostsKey = "locketo_posts_v2"
@@ -27,6 +30,11 @@ final class SharedStore {
     private let authTokenKey = "locketo_auth_access_token"
     private let authUserIDKey = "locketo_auth_user_id"
     private let authEmailKey = "locketo_auth_email"
+
+    init() {
+        imageCache.countLimit = 30
+        thumbCache.countLimit = 120
+    }
 
     var appGroupID: String {
         if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String],
@@ -189,7 +197,7 @@ final class SharedStore {
         }
     }
 
-    // MARK: - Posts CRUD (Photo & Video)
+    // MARK: - Posts CRUD
     func loadPosts() -> [LocketPost] {
         if let data = userDefaults.data(forKey: postsKey),
            let decoded = try? JSONDecoder().decode([LocketPost].self, from: data) {
@@ -232,6 +240,8 @@ final class SharedStore {
 
         do {
             try jpegData.write(to: fileURL, options: .atomic)
+            imageCache.setObject(squared, forKey: fileName as NSString)
+            thumbCache.setObject(squared.resized(maxDimension: 320), forKey: fileName as NSString)
         } catch {
             return nil
         }
@@ -289,6 +299,8 @@ final class SharedStore {
     }
 
     func deletePost(_ post: LocketPost) {
+        imageCache.removeObject(forKey: post.imageFileName as NSString)
+        thumbCache.removeObject(forKey: post.imageFileName as NSString)
         let fileURL = imagesFolderURL.appendingPathComponent(post.imageFileName)
         try? FileManager.default.removeItem(at: fileURL)
         if let vid = post.videoFileName {
@@ -320,10 +332,27 @@ final class SharedStore {
         savePosts(posts)
     }
 
+    /// Cached full-resolution image for Feed & Widget
     func loadImage(fileName: String) -> UIImage? {
+        if let cached = imageCache.object(forKey: fileName as NSString) {
+            return cached
+        }
         let fileURL = imagesFolderURL.appendingPathComponent(fileName)
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return UIImage(data: data)
+        guard let data = try? Data(contentsOf: fileURL),
+              let img = UIImage(data: data) else { return nil }
+        imageCache.setObject(img, forKey: fileName as NSString)
+        return img
+    }
+
+    /// Cached lightweight 320px thumbnail for 3-column Grid (butter-smooth 60fps scrolling!)
+    func loadThumbnail(fileName: String) -> UIImage? {
+        if let cached = thumbCache.object(forKey: fileName as NSString) {
+            return cached
+        }
+        guard let full = loadImage(fileName: fileName) else { return nil }
+        let thumb = full.resized(maxDimension: 320)
+        thumbCache.setObject(thumb, forKey: fileName as NSString)
+        return thumb
     }
 
     func videoURL(fileName: String) -> URL {

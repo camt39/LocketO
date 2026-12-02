@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V4 Video & Swipe Edition
+//  Locket O — V5 Smooth & Fast Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -34,13 +34,6 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
         case .mono: return "#FFFFFF"
         }
     }
-}
-
-enum CaptureMode: String, CaseIterable, Identifiable {
-    case photo = "Ảnh"
-    case video = "Video"
-
-    var id: String { rawValue }
 }
 
 enum CameraFilterType: String, Codable, CaseIterable, Identifiable {
@@ -285,7 +278,6 @@ struct LocketPost: Codable, Identifiable, Equatable {
         self.reactions = reactions
     }
 
-    // Backward-compatible decoder for V3 posts that didn't have videoFileName/videoDuration
     enum CodingKeys: String, CodingKey {
         case id, imageFileName, videoFileName, videoDuration, remoteImageURL, caption, captionStyle
         case voiceFileName, voiceDuration, stickerEmoji, filterName, authorID, authorName
@@ -320,6 +312,31 @@ enum WidgetFrameMode: String, Codable, CaseIterable, Identifiable {
     case customPNG = "Ảnh PNG tùy chỉnh"
 
     var id: String { rawValue }
+}
+
+extension Date {
+    /// Static time label (phút / giờ / ngày) — does NOT tick every second like Text(style: .relative), eliminating lag!
+    func shortTimeAgo() -> String {
+        let diff = Int(Date().timeIntervalSince(self))
+        if diff < 60 {
+            return "Vừa xong"
+        }
+        let mins = diff / 60
+        if mins < 60 {
+            return "\(mins) phút trước"
+        }
+        let hours = mins / 60
+        if hours < 24 {
+            return "\(hours) giờ trước"
+        }
+        let days = hours / 24
+        if days < 7 {
+            return "\(days) ngày trước"
+        }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "dd/MM"
+        return fmt.string(from: self)
+    }
 }
 
 extension Color {

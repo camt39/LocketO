@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O
+//  Locket O — V2 Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -58,11 +58,29 @@ struct LocketOWidgetEntryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
 
+                if let sticker = post.stickerEmoji, !sticker.isEmpty {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Text(sticker)
+                                .font(.system(size: 26))
+                                .padding(10)
+                        }
+                        Spacer()
+                    }
+                }
+
                 VStack {
                     Spacer()
-                    CaptionPillView(text: post.caption, style: post.captionStyle, fontSize: 12)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 10)
+                    CaptionPillView(
+                        text: post.caption,
+                        style: post.captionStyle,
+                        hasVoice: post.voiceFileName != nil,
+                        voiceDuration: post.voiceDuration,
+                        fontSize: 12
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
                 }
             } else {
                 ZStack {
@@ -129,7 +147,7 @@ struct LocketOWidget: Widget {
                 .containerBackground(for: .widget) { Color.black }
         }
         .configurationDisplayName("Locket O")
-        .description("Hiển thị ảnh mới nhất kèm caption và khung viền tùy chỉnh.")
+        .description("Hiển thị ảnh mới nhất kèm caption, ghi âm, nhãn dán và khung viền.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O
+//  Locket O — V2 Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -8,10 +8,13 @@ import SwiftUI
 
 struct HistoryView: View {
     @Binding var posts: [LocketPost]
+    @ObservedObject var audio: AudioManager
+    var accentColor: Color
     var onPinned: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var isGridMode = false
+    @State private var isGridMode = true
+    @State private var selectedPostID: UUID?
     private let reactionEmojis = ["❤️", "😂", "🔥", "😍", "🥺"]
 
     var body: some View {
@@ -23,61 +26,88 @@ struct HistoryView: View {
                     VStack(spacing: 12) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 40))
-                            .foregroundColor(Color(hex: "#FFB800"))
+                            .foregroundColor(accentColor)
                         Text("Chưa có ảnh nào")
                             .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
-                        Text("Chụp hoặc chọn ảnh từ thư viện để hiển thị ở đây và trên Widget.")
+                        Text("Chụp ảnh hoặc Photobooth để xem tại đây và trên Widget.")
                             .font(.system(size: 14, design: .rounded))
                             .foregroundColor(.gray)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
                     }
                 } else if isGridMode {
+                    // Authentic Locket 3-column rounded square grid
                     ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
+                            spacing: 8
+                        ) {
                             ForEach(posts) { post in
-                                if let img = SharedStore.shared.loadImage(fileName: post.imageFileName) {
-                                    Image(uiImage: img)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .aspectRatio(1, contentMode: .fit)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                        .onTapGesture {
-                                            isGridMode = false
-                                        }
+                                ZStack(alignment: .bottomTrailing) {
+                                    if let img = SharedStore.shared.loadImage(fileName: post.imageFileName) {
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .aspectRatio(1, contentMode: .fit)
+                                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    }
+
+                                    if post.voiceFileName != nil {
+                                        Image(systemName: "waveform.circle.fill")
+                                            .font(.system(size: 18))
+                                            .foregroundColor(accentColor)
+                                            .background(Color.black.opacity(0.6).clipShape(Circle()))
+                                            .padding(6)
+                                    }
+                                }
+                                .onTapGesture {
+                                    selectedPostID = post.id
+                                    withAnimation { isGridMode = false }
                                 }
                             }
                         }
                         .padding(12)
                     }
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 28) {
-                            ForEach(posts) { post in
-                                postCard(post)
+                    // Locket Vertical Feed
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(spacing: 32) {
+                                ForEach(posts) { post in
+                                    postCard(post)
+                                        .id(post.id)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        }
+                        .onAppear {
+                            if let target = selectedPostID {
+                                proxy.scrollTo(target, anchor: .center)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
                     }
                 }
             }
-            .navigationTitle("Lịch sử ảnh")
+            .navigationTitle(isGridMode ? "Lưới ảnh (\(posts.count))" : "Bảng tin Locket O")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
-                        isGridMode.toggle()
+                        withAnimation { isGridMode.toggle() }
                     } label: {
                         Image(systemName: isGridMode ? "rectangle.portrait" : "square.grid.3x3.fill")
                             .foregroundColor(.white)
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Xong") { dismiss() }
-                        .foregroundColor(Color(hex: "#FFB800"))
-                        .fontWeight(.semibold)
+                    Button("Xong") {
+                        audio.stopPlayback()
+                        dismiss()
+                    }
+                    .foregroundColor(accentColor)
+                    .fontWeight(.semibold)
                 }
             }
         }
@@ -87,18 +117,49 @@ struct HistoryView: View {
     @ViewBuilder
     private func postCard(_ post: LocketPost) -> some View {
         VStack(spacing: 12) {
-            ZStack(alignment: .bottom) {
+            ZStack {
                 if let img = SharedStore.shared.loadImage(fileName: post.imageFileName) {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFill()
                         .aspectRatio(1, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 42, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
                 }
 
-                CaptionPillView(text: post.caption, style: post.captionStyle)
-                    .padding(.bottom, 16)
-                    .padding(.horizontal, 16)
+                if let sticker = post.stickerEmoji, !sticker.isEmpty {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Text(sticker)
+                                .font(.system(size: 42))
+                                .padding(16)
+                        }
+                        Spacer()
+                    }
+                }
+
+                VStack {
+                    Spacer()
+                    if let voiceName = post.voiceFileName {
+                        Button {
+                            let url = SharedStore.shared.audioURL(fileName: voiceName)
+                            audio.play(url: url, postID: post.id)
+                        } label: {
+                            CaptionPillView(
+                                text: post.caption,
+                                style: post.captionStyle,
+                                hasVoice: true,
+                                voiceDuration: post.voiceDuration
+                            )
+                        }
+                        .padding(.bottom, 16)
+                        .padding(.horizontal, 16)
+                    } else {
+                        CaptionPillView(text: post.caption, style: post.captionStyle)
+                            .padding(.bottom, 16)
+                            .padding(.horizontal, 16)
+                    }
+                }
             }
 
             HStack {
@@ -118,12 +179,12 @@ struct HistoryView: View {
                     posts = SharedStore.shared.loadPosts()
                     onPinned()
                 } label: {
-                    Label("Đặt Widget", systemImage: "pin.fill")
+                    Label("Widget", systemImage: "pin.fill")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundColor(.black)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(hex: "#FFB800"))
+                        .background(accentColor)
                         .clipShape(Capsule())
                 }
 
@@ -159,7 +220,7 @@ struct HistoryView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(Color.white.opacity(count > 0 ? 0.2 : 0.1))
+                        .background(Color.white.opacity(count > 0 ? 0.22 : 0.1))
                         .clipShape(Capsule())
                     }
                 }

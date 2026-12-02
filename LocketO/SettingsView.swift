@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O
+//  Locket O — V2 Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -12,6 +12,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var displayName: String = SharedStore.shared.displayName
+    @State private var isGoldBadge: Bool = SharedStore.shared.isGoldBadgeEnabled
+    @State private var goldSinceYear: String = SharedStore.shared.goldSinceYear
+    @State private var cameraTheme: CameraTheme = SharedStore.shared.cameraTheme
     @State private var frameMode: WidgetFrameMode = SharedStore.shared.widgetFrameMode
     @State private var frameURL: String = SharedStore.shared.customWidgetFrameURLString
     @State private var isDownloadingFrame = false
@@ -23,8 +26,22 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Thông tin cá nhân") {
+                Section("Hồ sơ & Locket Gold") {
                     TextField("Tên hiển thị", text: $displayName)
+                    Toggle("Bật huy hiệu Locket Gold 👑", isOn: $isGoldBadge)
+                    HStack {
+                        Text("Thành viên từ năm (SINCE)")
+                        Spacer()
+                        TextField("2005", text: $goldSinceYear)
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(.numberPad)
+                            .frame(width: 70)
+                    }
+                    Picker("Chủ đề máy ảnh (Theme)", selection: $cameraTheme) {
+                        ForEach(CameraTheme.allCases) { theme in
+                            Text(theme.rawValue).tag(theme)
+                        }
+                    }
                 }
 
                 Section("Khung viền Widget màn hình chính") {
@@ -54,7 +71,7 @@ struct SettingsView: View {
                                         .padding(.trailing, 6)
                                 }
                                 Text("Tải & Áp dụng viền PNG lên Widget")
-                                    .foregroundColor(Color(hex: "#FFB800"))
+                                    .foregroundColor(Color(hex: cameraTheme.accentHex))
                             }
                         }
                         .disabled(frameURL.isEmpty || isDownloadingFrame)
@@ -87,13 +104,20 @@ struct SettingsView: View {
                         Text("Tác giả")
                         Spacer()
                         Text(AppSignature.authorHandle)
-                            .foregroundColor(Color(hex: "#FFB800"))
+                            .foregroundColor(Color(hex: cameraTheme.accentHex))
                             .fontWeight(.semibold)
+                    }
+                    HStack {
+                        Text("Huy hiệu")
+                        Spacer()
+                        Text("GOLD • SINCE \(goldSinceYear)")
+                            .font(.caption.bold())
+                            .foregroundColor(Color(hex: cameraTheme.accentHex))
                     }
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("1.0.0 • \(AppSignature.editionTag)")
+                        Text("2.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -108,18 +132,21 @@ struct SettingsView: View {
                     }
                 }
             }
-            .navigationTitle("Cài đặt")
+            .navigationTitle("Cài đặt Gold")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Lưu") {
                         SharedStore.shared.displayName = displayName.isEmpty ? AppSignature.authorName : displayName
+                        SharedStore.shared.isGoldBadgeEnabled = isGoldBadge
+                        SharedStore.shared.goldSinceYear = goldSinceYear.isEmpty ? "2005" : goldSinceYear
+                        SharedStore.shared.cameraTheme = cameraTheme
                         SharedStore.shared.widgetFrameMode = frameMode
                         WidgetCenter.shared.reloadAllTimelines()
-                        onSaved("Đã lưu cài đặt ✨")
+                        onSaved("Đã lưu cài đặt Gold ✨")
                         dismiss()
                     }
-                    .foregroundColor(Color(hex: "#FFB800"))
+                    .foregroundColor(Color(hex: cameraTheme.accentHex))
                     .fontWeight(.bold)
                 }
             }

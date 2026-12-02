@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O
+//  Locket O — V2 Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -11,10 +11,13 @@ import UIKit
 final class CameraManager: NSObject, ObservableObject {
     @Published var isAuthorized = false
     @Published var isFlashOn = false
+    @Published var isMicEnabled = true
     @Published var isUsingFrontCamera = false
     @Published var capturedImage: UIImage?
     @Published var zoomFactor: CGFloat = 1.0
     @Published var errorMessage: String?
+
+    var onShotCaptured: ((UIImage) -> Void)?
 
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.camtu.locketo.camera.queue")
@@ -97,9 +100,12 @@ final class CameraManager: NSObject, ObservableObject {
         }
     }
 
-    func toggleZoom() {
-        let nextZoom: CGFloat = zoomFactor < 1.5 ? 2.0 : 1.0
-        setZoom(nextZoom)
+    func cycleZoom() {
+        let next: CGFloat
+        if zoomFactor < 1.5 { next = 2.0 }
+        else if zoomFactor < 2.5 { next = 3.0 }
+        else { next = 1.0 }
+        setZoom(next)
     }
 
     func setZoom(_ factor: CGFloat) {
@@ -141,7 +147,11 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         }
 
         DispatchQueue.main.async {
-            self.capturedImage = image
+            if let callback = self.onShotCaptured {
+                callback(image)
+            } else {
+                self.capturedImage = image
+            }
         }
     }
 }

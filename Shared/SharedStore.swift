@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O
+//  Locket O — V2 Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -11,12 +11,14 @@ import WidgetKit
 final class SharedStore {
     static let shared = SharedStore()
 
-    private let postsKey = "locketo_posts_v1"
+    private let postsKey = "locketo_posts_v2"
     private let widgetFrameModeKey = "locketo_widget_frame_mode"
     private let widgetFrameURLKey = "locketo_widget_frame_url"
     private let displayNameKey = "locketo_display_name"
+    private let goldBadgeEnabledKey = "locketo_gold_badge_enabled"
+    private let goldSinceYearKey = "locketo_gold_since_year"
+    private let cameraThemeKey = "locketo_camera_theme"
 
-    /// Automatically resolves App Group ID rewritten by SideStore / AltStore if present.
     var appGroupID: String {
         if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String],
            let first = altGroups.first, !first.isEmpty {
@@ -44,10 +46,42 @@ final class SharedStore {
         return dir
     }
 
-    // MARK: - User Settings
+    var audioFolderURL: URL {
+        let dir = containerURL.appendingPathComponent("LocketOAudio", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    // MARK: - Gold & Personalization Settings
     var displayName: String {
         get { userDefaults.string(forKey: displayNameKey) ?? AppSignature.authorName }
         set { userDefaults.set(newValue, forKey: displayNameKey) }
+    }
+
+    var isGoldBadgeEnabled: Bool {
+        get {
+            if userDefaults.object(forKey: goldBadgeEnabledKey) == nil { return true }
+            return userDefaults.bool(forKey: goldBadgeEnabledKey)
+        }
+        set { userDefaults.set(newValue, forKey: goldBadgeEnabledKey) }
+    }
+
+    var goldSinceYear: String {
+        get { userDefaults.string(forKey: goldSinceYearKey) ?? "2005" }
+        set { userDefaults.set(newValue, forKey: goldSinceYearKey) }
+    }
+
+    var cameraTheme: CameraTheme {
+        get {
+            if let raw = userDefaults.string(forKey: cameraThemeKey),
+               let theme = CameraTheme(rawValue: raw) {
+                return theme
+            }
+            return .gold
+        }
+        set { userDefaults.set(newValue.rawValue, forKey: cameraThemeKey) }
     }
 
     var widgetFrameMode: WidgetFrameMode {
@@ -88,13 +122,21 @@ final class SharedStore {
     }
 
     @discardableResult
-    func addPost(image: UIImage, caption: String, style: CaptionStyle) -> LocketPost? {
+    func addPost(
+        image: UIImage,
+        caption: String,
+        style: CaptionStyle,
+        tempAudioURL: URL? = nil,
+        voiceDuration: Double = 0,
+        stickerEmoji: String? = nil,
+        filterName: String? = nil
+    ) -> LocketPost? {
         let id = UUID()
         let fileName = "\(id.uuidString).jpg"
         let fileURL = imagesFolderURL.appendingPathComponent(fileName)
 
         let squared = image.fixedOrientation().croppedToSquare().resized(maxDimension: 1080)
-        guard let jpegData = squared.jpegData(compressionQuality: 0.85) else { return nil }
+        guard let jpegData = squared.jpegData(compressionQuality: 0.86) else { return nil }
 
         do {
             try jpegData.write(to: fileURL, options: .atomic)
@@ -102,11 +144,25 @@ final class SharedStore {
             return nil
         }
 
+        var savedAudioName: String? = nil
+        if let tempAudioURL, FileManager.default.fileExists(atPath: tempAudioURL.path) {
+            let audioName = "\(id.uuidString).m4a"
+            let destURL = audioFolderURL.appendingPathComponent(audioName)
+            try? FileManager.default.removeItem(at: destURL)
+            if (try? FileManager.default.copyItem(at: tempAudioURL, to: destURL)) != nil {
+                savedAudioName = audioName
+            }
+        }
+
         let post = LocketPost(
             id: id,
             imageFileName: fileName,
             caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
             captionStyle: style,
+            voiceFileName: savedAudioName,
+            voiceDuration: voiceDuration,
+            stickerEmoji: (stickerEmoji?.isEmpty == false) ? stickerEmoji : nil,
+            filterName: filterName,
             authorName: displayName,
             createdAt: Date()
         )
@@ -120,6 +176,10 @@ final class SharedStore {
     func deletePost(_ post: LocketPost) {
         let fileURL = imagesFolderURL.appendingPathComponent(post.imageFileName)
         try? FileManager.default.removeItem(at: fileURL)
+        if let voice = post.voiceFileName {
+            let audioURL = audioFolderURL.appendingPathComponent(voice)
+            try? FileManager.default.removeItem(at: audioURL)
+        }
         var posts = loadPosts()
         posts.removeAll { $0.id == post.id }
         savePosts(posts)
@@ -145,6 +205,10 @@ final class SharedStore {
         let fileURL = imagesFolderURL.appendingPathComponent(fileName)
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
         return UIImage(data: data)
+    }
+
+    func audioURL(fileName: String) -> URL {
+        audioFolderURL.appendingPathComponent(fileName)
     }
 
     func loadCustomFrameImage() -> UIImage? {

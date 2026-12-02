@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -80,7 +80,6 @@ final class SharedStore {
         return dir
     }
 
-    // MARK: - Cloud Config
     var supabaseURL: String {
         get {
             let saved = userDefaults.string(forKey: supabaseURLKey) ?? ""
@@ -121,7 +120,6 @@ final class SharedStore {
         set { userDefaults.set(newValue.lowercased(), forKey: authUsernameKey) }
     }
 
-    // MARK: - Profile & Gold Settings
     var displayName: String {
         get { userDefaults.string(forKey: displayNameKey) ?? AppSignature.authorName }
         set { userDefaults.set(newValue, forKey: displayNameKey) }
@@ -158,9 +156,16 @@ final class SharedStore {
 
     var cameraTheme: CameraTheme {
         get {
-            if let raw = userDefaults.string(forKey: cameraThemeKey),
-               let theme = CameraTheme(rawValue: raw) {
-                return theme
+            if let raw = userDefaults.string(forKey: cameraThemeKey) {
+                switch raw {
+                case "Xanh Pastel": return .skyBlue
+                case "Hồng Pastel": return .pink
+                case "Vàng Gold", "Locket Gold": return .gold
+                case "Tím Lavender", "Tím Neon": return .cyber
+                case "Xanh Biển": return .ocean
+                case "Đen Tuyền", "Tối Giản": return .mono
+                default: return .skyBlue
+                }
             }
             return .skyBlue
         }
@@ -188,7 +193,6 @@ final class SharedStore {
         set { userDefaults.set(newValue, forKey: widgetFrameURLKey) }
     }
 
-    // MARK: - Friends Cache
     func loadFriends() -> [FriendProfile] {
         guard let data = userDefaults.data(forKey: friendsKey),
               let decoded = try? JSONDecoder().decode([FriendProfile].self, from: data) else {
@@ -203,7 +207,6 @@ final class SharedStore {
         }
     }
 
-    // MARK: - Posts CRUD
     func loadPosts() -> [LocketPost] {
         if let data = userDefaults.data(forKey: postsKey),
            let decoded = try? JSONDecoder().decode([LocketPost].self, from: data) {
@@ -338,7 +341,6 @@ final class SharedStore {
         savePosts(posts)
     }
 
-    /// Cached full-resolution image for Feed & Widget
     func loadImage(fileName: String) -> UIImage? {
         if let cached = imageCache.object(forKey: fileName as NSString) {
             return cached
@@ -350,7 +352,6 @@ final class SharedStore {
         return img
     }
 
-    /// Cached lightweight 320px thumbnail for 3-column Grid (butter-smooth 60fps scrolling!)
     func loadThumbnail(fileName: String) -> UIImage? {
         if let cached = thumbCache.object(forKey: fileName as NSString) {
             return cached

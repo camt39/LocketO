@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -18,22 +18,60 @@ enum CaptionEffect: String, Codable, CaseIterable, Identifiable {
 
 enum CameraTheme: String, Codable, CaseIterable, Identifiable {
     case skyBlue = "Xanh Pastel"
-    case gold = "Locket Gold"
     case pink = "Hồng Pastel"
-    case cyber = "Tím Neon"
+    case gold = "Vàng Gold"
+    case cyber = "Tím Lavender"
     case ocean = "Xanh Biển"
-    case mono = "Tối Giản"
+    case mono = "Đen Tuyền"
 
     var id: String { rawValue }
 
     var accentHex: String {
         switch self {
-        case .skyBlue: return "#7CC4FA"
+        case .skyBlue: return "#8ED0F9"
+        case .pink: return "#F9A8D4"
         case .gold: return "#FFB800"
-        case .pink: return "#F687B3"
-        case .cyber: return "#A855F7"
+        case .cyber: return "#C084FC"
         case .ocean: return "#38BDF8"
         case .mono: return "#FFFFFF"
+        }
+    }
+
+    /// Full-app 3-stop background gradient matching the selected theme
+    var bgHexColors: [String] {
+        switch self {
+        case .skyBlue: return ["#4D5E68", "#39474F", "#283238"]
+        case .pink: return ["#623E4E", "#4A2D3B", "#311C26"]
+        case .gold: return ["#52411D", "#3B2E14", "#241B0B"]
+        case .cyber: return ["#483863", "#35284A", "#211930"]
+        case .ocean: return ["#284F66", "#1C394A", "#122532"]
+        case .mono: return ["#141416", "#0A0A0C", "#000000"]
+        }
+    }
+
+    /// Subtle translucent pill/card tint matching the theme
+    var surfaceHex: String {
+        switch self {
+        case .skyBlue: return "#1E282E"
+        case .pink: return "#2B1821"
+        case .gold: return "#241C0C"
+        case .cyber: return "#1F172E"
+        case .ocean: return "#10222E"
+        case .mono: return "#1C1C1E"
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? ""
+        switch raw {
+        case "Xanh Pastel": self = .skyBlue
+        case "Hồng Pastel": self = .pink
+        case "Vàng Gold", "Locket Gold": self = .gold
+        case "Tím Lavender", "Tím Neon": self = .cyber
+        case "Xanh Biển": self = .ocean
+        case "Đen Tuyền", "Tối Giản": self = .mono
+        default: self = .skyBlue
         }
     }
 }
@@ -317,24 +355,15 @@ enum WidgetFrameMode: String, Codable, CaseIterable, Identifiable {
 }
 
 extension Date {
-    /// Static time label (phút / giờ / ngày) — does NOT tick every second like Text(style: .relative), eliminating lag!
     func shortTimeAgo() -> String {
         let diff = Int(Date().timeIntervalSince(self))
-        if diff < 60 {
-            return "Vừa xong"
-        }
+        if diff < 60 { return "Vừa xong" }
         let mins = diff / 60
-        if mins < 60 {
-            return "\(mins) phút trước"
-        }
+        if mins < 60 { return "\(mins) phút trước" }
         let hours = mins / 60
-        if hours < 24 {
-            return "\(hours) giờ trước"
-        }
+        if hours < 24 { return "\(hours) giờ trước" }
         let days = hours / 24
-        if days < 7 {
-            return "\(days) ngày trước"
-        }
+        if days < 7 { return "\(days) ngày trước" }
         let fmt = DateFormatter()
         fmt.dateFormat = "dd/MM"
         return fmt.string(from: self)

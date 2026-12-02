@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -8,6 +8,7 @@ import SwiftUI
 
 struct HistoryView: View {
     @Binding var posts: [LocketPost]
+    var theme: CameraTheme
     var accentColor: Color
     var onBackToCamera: (() -> Void)? = nil
     var onSelectPost: (UUID) -> Void
@@ -15,7 +16,12 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                LinearGradient(
+                    colors: theme.bgHexColors.map { Color(hex: $0) },
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
 
                 if posts.isEmpty {
                     VStack(spacing: 12) {
@@ -27,7 +33,7 @@ struct HistoryView: View {
                             .foregroundColor(.white)
                         Text("Vuốt sang trái để về Camera chụp ảnh hoặc giữ nút tròn để quay video!")
                             .font(.system(size: 14, design: .rounded))
-                            .foregroundColor(.gray)
+                            .foregroundColor(.white.opacity(0.75))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
                     }
@@ -47,7 +53,7 @@ struct HistoryView: View {
                                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                                     } else {
                                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                            .fill(Color(hex: "#1C1C1E"))
+                                            .fill(Color(hex: theme.surfaceHex))
                                             .aspectRatio(1, contentMode: .fit)
                                     }
 
@@ -56,8 +62,7 @@ struct HistoryView: View {
                                             HStack {
                                                 Spacer()
                                                 HStack(spacing: 3) {
-                                                    Image(systemName: "play.fill")
-                                                        .font(.system(size: 9))
+                                                    Image(systemName: "play.fill").font(.system(size: 9))
                                                     Text(String(format: "%.0fs", max(1, post.videoDuration)))
                                                         .font(.system(size: 10, weight: .bold, design: .rounded))
                                                 }
@@ -86,9 +91,7 @@ struct HistoryView: View {
                                         }
                                     }
                                 }
-                                .onTapGesture {
-                                    onSelectPost(post.id)
-                                }
+                                .onTapGesture { onSelectPost(post.id) }
                             }
                         }
                         .padding(12)

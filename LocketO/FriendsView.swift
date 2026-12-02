@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -8,8 +8,10 @@ import SwiftUI
 
 struct FriendsView: View {
     @ObservedObject var cloud: CloudSyncManager
+    var theme: CameraTheme
     var accentColor: Color
     var onBackToCamera: (() -> Void)? = nil
+    var onOpenSettings: (() -> Void)? = nil
     var onToast: (String) -> Void
 
     @State private var friendUsernameInput: String = ""
@@ -22,16 +24,29 @@ struct FriendsView: View {
     var body: some View {
         NavigationStack {
             List {
-                // 1. Account Login / Multi-Device Sync Card (Username + Password)
                 Section("Tài khoản Locket O (Đăng nhập nhiều máy)") {
                     if !SharedStore.shared.isCloudConfigured {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("Chưa gắn máy chủ Supabase", systemImage: "server.rack")
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Chưa nối máy chủ đăng nhập Online", systemImage: "server.rack")
                                 .font(.subheadline.bold())
-                                .foregroundColor(.orange)
-                            Text("Bấm nút loa thông báo góc trên trái → Cài đặt → dán Project URL & Anon Key từ Supabase để bật đăng nhập @username trên nhiều máy.")
+                                .foregroundColor(accentColor)
+                            Text("App đang lưu cục bộ trên máy. Để tạo @username, đăng nhập nhiều iPhone và gửi ảnh online cho nhau, hãy dán link Supabase miễn phí trong Cài đặt.")
                                 .font(.caption)
-                                .foregroundColor(.secondary)
+                                .foregroundColor(.white.opacity(0.8))
+                            if let onOpenSettings {
+                                Button {
+                                    onOpenSettings()
+                                } label: {
+                                    Text("Mở Cài đặt gắn máy chủ ngay")
+                                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                                        .foregroundColor(.black)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 8)
+                                        .background(accentColor)
+                                        .clipShape(Capsule())
+                                }
+                                .padding(.top, 2)
+                            }
                         }
                         .padding(.vertical, 4)
                     } else if cloud.isSignedIn {
@@ -40,9 +55,9 @@ struct FriendsView: View {
                                 Text("@\(cloud.currentUsername)")
                                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                                     .foregroundColor(accentColor)
-                                Text("Đã đồng bộ Server • Đăng nhập cùng @username này trên iPhone khác để dùng chung.")
+                                Text("Đã đồng bộ Server • Dùng cùng @username này để đăng nhập trên máy khác.")
                                     .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .foregroundColor(.white.opacity(0.75))
                             }
                             Spacer()
                             Button {
@@ -110,11 +125,11 @@ struct FriendsView: View {
                             isSignUpMode.toggle()
                         }
                         .font(.footnote)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.white.opacity(0.75))
                     }
                 }
+                .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
 
-                // 2. Add Friend by @username
                 Section("Kết bạn bằng @username") {
                     HStack {
                         TextField("Nhập @username bạn bè...", text: $friendUsernameInput)
@@ -144,8 +159,8 @@ struct FriendsView: View {
                             .foregroundColor(accentColor)
                     }
                 }
+                .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
 
-                // 3. Incoming Friend Requests
                 if !cloud.incomingRequests.isEmpty {
                     Section("Lời mời kết bạn (\(cloud.incomingRequests.count))") {
                         ForEach(cloud.incomingRequests) { req in
@@ -153,7 +168,7 @@ struct FriendsView: View {
                                 Text(req.requesterEmoji).font(.title2)
                                 VStack(alignment: .leading) {
                                     Text(req.requesterName).fontWeight(.semibold)
-                                    Text(req.requesterCode).font(.caption).foregroundColor(.secondary)
+                                    Text(req.requesterCode).font(.caption).foregroundColor(.white.opacity(0.7))
                                 }
                                 Spacer()
                                 Button("Chấp nhận") {
@@ -172,14 +187,14 @@ struct FriendsView: View {
                             }
                         }
                     }
+                    .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
                 }
 
-                // 4. Friends List
                 Section("Danh sách bạn bè (\(cloud.friends.count))") {
                     if cloud.friends.isEmpty {
                         Text("Chưa có bạn bè nào. Hãy nhập @username bạn bè ở trên để kết nối!")
                             .font(.footnote)
-                            .foregroundColor(.secondary)
+                            .foregroundColor(.white.opacity(0.7))
                     } else {
                         ForEach(cloud.friends) { friend in
                             HStack(spacing: 12) {
@@ -197,20 +212,30 @@ struct FriendsView: View {
                                                 .foregroundColor(accentColor)
                                         }
                                     }
-                                    Text("@\(friend.friendCode)").font(.caption).foregroundColor(.secondary)
+                                    Text("@\(friend.friendCode)").font(.caption).foregroundColor(.white.opacity(0.7))
                                 }
                                 Spacer()
                                 Button(role: .destructive) {
                                     Task { await cloud.removeFriend(friend) }
                                 } label: {
-                                    Image(systemName: "person.badge.minus").foregroundColor(.red.opacity(0.8))
+                                    Image(systemName: "person.badge.minus").foregroundColor(.red.opacity(0.85))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
                 }
+                .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
             }
+            .scrollContentBackground(.hidden)
+            .background(
+                LinearGradient(
+                    colors: theme.bgHexColors.map { Color(hex: $0) },
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            )
             .navigationTitle("Bạn bè & Tài khoản")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -230,9 +255,7 @@ struct FriendsView: View {
                 }
             }
             .task {
-                if cloud.isCloudReady {
-                    await cloud.refreshFriends()
-                }
+                if cloud.isCloudReady { await cloud.refreshFriends() }
             }
         }
         .preferredColorScheme(.dark)

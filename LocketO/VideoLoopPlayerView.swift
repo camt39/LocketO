@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -12,9 +12,7 @@ struct VideoLoopPlayerView: UIViewRepresentable {
     let isMuted: Bool
     let isPlaying: Bool
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PlayerContainerView {
         let view = PlayerContainerView()
@@ -39,20 +37,13 @@ struct VideoLoopPlayerView: UIViewRepresentable {
             let item = AVPlayerItem(url: url)
             let queue = AVQueuePlayer(playerItem: item)
             let looper = AVPlayerLooper(player: queue, templateItem: item)
-
             queue.isMuted = isMuted
             view.playerLayer.player = queue
             view.playerLayer.videoGravity = .resizeAspectFill
-
             self.player = queue
             self.looper = looper
             self.currentURL = url
-
-            if isPlaying {
-                queue.play()
-            } else {
-                queue.pause()
-            }
+            if isPlaying { queue.play() } else { queue.pause() }
         }
 
         func update(url: URL, in view: PlayerContainerView, isMuted: Bool, isPlaying: Bool) {
@@ -63,9 +54,7 @@ struct VideoLoopPlayerView: UIViewRepresentable {
             }
             player?.isMuted = isMuted
             if isPlaying {
-                if player?.timeControlStatus != .playing {
-                    player?.play()
-                }
+                if player?.timeControlStatus != .playing { player?.play() }
             } else {
                 player?.pause()
             }
@@ -84,15 +73,11 @@ struct VideoLoopPlayerView: UIViewRepresentable {
             }
         }
 
-        deinit {
-            teardown()
-        }
+        deinit { teardown() }
     }
 
     final class PlayerContainerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer {
-            layer as! AVPlayerLayer
-        }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 }

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -21,11 +21,7 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var recordStartTime: Date?
 
     func toggleRecording() {
-        if isRecording {
-            stopRecording()
-        } else {
-            startRecording()
-        }
+        if isRecording { stopRecording() } else { startRecording() }
     }
 
     func startRecording() {
@@ -54,13 +50,11 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     self.isRecording = true
 
                     self.timer?.invalidate()
-                    self.timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+                    self.timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
                         guard let self, let start = self.recordStartTime else { return }
                         let elapsed = Date().timeIntervalSince(start)
                         self.recordedDuration = elapsed
-                        if elapsed >= 15.0 {
-                            self.stopRecording()
-                        }
+                        if elapsed >= 15.0 { self.stopRecording() }
                     }
                 } catch {}
             }
@@ -91,9 +85,7 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
         DispatchQueue.global(qos: .utility).async {
             oldRecorder?.stop()
             oldPlayer?.stop()
-            if let oldURL {
-                try? FileManager.default.removeItem(at: oldURL)
-            }
+            if let oldURL { try? FileManager.default.removeItem(at: oldURL) }
         }
     }
 
@@ -103,12 +95,10 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
             return
         }
         stopPlayback()
-
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default)
             try session.setActive(true)
-
             player = try AVAudioPlayer(contentsOf: url)
             player?.delegate = self
             player?.volume = isSpeakerEnabled ? 1.0 : 0.0

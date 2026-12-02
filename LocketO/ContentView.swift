@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -13,23 +13,22 @@ struct ContentView: View {
     @StateObject private var cloud = CloudSyncManager()
     @State private var posts: [LocketPost] = SharedStore.shared.loadPosts()
 
-    // Horizontal Tabs matching the 3-icon Floating Bottom Dock in screenshot:
-    // Tab 0 = Lưới ảnh (trái) | Tab 1 = Camera & Bảng tin dọc (giữa) | Tab 2 = Bạn bè & Tài khoản (phải)
     @State private var selectedTab: Int = 1
     @State private var activePageID: String? = "camera"
 
     @State private var selectedFriendFilterID: String? = nil
     @State private var selectedRecipientIDs: Set<String> = []
 
-    // Theme State (Default SkyBlue matching screenshot!)
+    // Dynamic Full-App Theme State
+    @State private var currentTheme: CameraTheme = SharedStore.shared.cameraTheme
     @State private var accentColor: Color = Color(hex: SharedStore.shared.cameraTheme.accentHex)
     @State private var isGoldBadge: Bool = SharedStore.shared.isGoldBadgeEnabled
 
-    // Unified Shutter Gesture State
+    // Unified Shutter State
     @State private var isShutterPressed: Bool = false
     @State private var holdVideoWorkItem: DispatchWorkItem?
 
-    // Capture & Video Editor State (Presented as an OVERLAY so TabView & Camera are NEVER destroyed!)
+    // Capture & Video Overlay State
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var rawCapturedImage: UIImage?
     @State private var previewImage: UIImage?
@@ -70,18 +69,18 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // Soft dark slate background inspired by the screenshot
+            // Dynamic Full-App Background Gradient matching selected Theme!
             LinearGradient(
-                colors: [Color(hex: "#384349"), Color(hex: "#2B343B"), Color(hex: "#1E252A")],
+                colors: currentTheme.bgHexColors.map { Color(hex: $0) },
                 startPoint: .top,
                 endPoint: .bottom
             )
             .ignoresSafeArea()
 
-            // ALWAYS KEEP TabView MOUNTED! (Fixes 3-second freeze when pressing X!)
             TabView(selection: $selectedTab) {
                 HistoryView(
                     posts: $posts,
+                    theme: currentTheme,
                     accentColor: accentColor,
                     onBackToCamera: {
                         withAnimation(.easeOut(duration: 0.2)) { selectedTab = 1 }
@@ -100,9 +99,13 @@ struct ContentView: View {
 
                 FriendsView(
                     cloud: cloud,
+                    theme: currentTheme,
                     accentColor: accentColor,
                     onBackToCamera: {
                         withAnimation(.easeOut(duration: 0.2)) { selectedTab = 1 }
+                    },
+                    onOpenSettings: {
+                        showSettingsSheet = true
                     },
                     onToast: { msg in
                         showToast(msg)
@@ -114,7 +117,6 @@ struct ContentView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
 
-            // INSTANT OVERLAY EDITOR (Zero view-tree rebuild when pressing X!)
             if isEditingCapture {
                 captureEditorOverlay
                     .zIndex(10)
@@ -138,9 +140,7 @@ struct ContentView: View {
         }
         .onAppear {
             camera.checkPermissionsAndStart()
-            camera.onShotCaptured = { img in
-                handleCapturedShot(img)
-            }
+            camera.onShotCaptured = { img in handleCapturedShot(img) }
             camera.onVideoCaptured = { url, thumb, duration in
                 handleCapturedVideo(url: url, thumb: thumb, duration: duration)
             }
@@ -187,11 +187,12 @@ struct ContentView: View {
     }
 
     private func reloadSettings() {
-        accentColor = Color(hex: SharedStore.shared.cameraTheme.accentHex)
+        currentTheme = SharedStore.shared.cameraTheme
+        accentColor = Color(hex: currentTheme.accentHex)
         isGoldBadge = SharedStore.shared.isGoldBadgeEnabled
     }
 
-    // MARK: - TAB 1: VERTICAL PAGING (Camera <-> Full-screen Feed)
+    // MARK: - TAB 1: VERTICAL PAGING
     private var verticalCameraAndFeedTab: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
@@ -218,25 +219,16 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
-    // MARK: - PAGE 0: EXACT SCREENSHOT CAMERA LAYOUT
+    // MARK: - PAGE 0: CAMERA LAYOUT
     private var cameraPage: some View {
         VStack(spacing: 14) {
             topBar
-
             Spacer(minLength: 4)
-
             liveCameraViewfinder
-
-            if ptbLayout != .single {
-                ptbProgressBar
-            }
-
+            if ptbLayout != .single { ptbProgressBar }
             Spacer(minLength: 4)
-
             cameraBottomControls
-
             historyPillRow
-
             floatingBottomDock
         }
         .padding(.horizontal, 16)
@@ -244,10 +236,8 @@ struct ContentView: View {
         .padding(.bottom, 22)
     }
 
-    // MARK: - TOP BAR (Left: Megaphone Settings | Center: Friends Pill | Right: Avatar Account)
     private var topBar: some View {
         HStack {
-            // Megaphone icon (top-left) -> Settings
             Button {
                 showSettingsSheet = true
             } label: {
@@ -261,7 +251,6 @@ struct ContentView: View {
 
             Spacer()
 
-            // Center Pill: "👥 X người bạn" -> Friends Tab
             Button {
                 withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
             } label: {
@@ -280,7 +269,6 @@ struct ContentView: View {
 
             Spacer()
 
-            // Top-right Avatar -> Account / Profile (Tab 2)
             Button {
                 withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
             } label: {
@@ -294,14 +282,12 @@ struct ContentView: View {
                 }
                 .overlay(
                     Circle()
-                        .stroke(cloud.isSignedIn ? accentColor : Color.white.opacity(0.35), lineWidth: 2)
+                        .stroke(accentColor, lineWidth: 2)
                 )
             }
         }
     }
 
-    // MARK: - LIVE CAMERA VIEWFINDER (4 Corners EXACTLY like screenshot!)
-    // Top-Left: Mic | Top-Right: 1x Zoom | Bottom-Left: Flash | Bottom-Right: Sparkles Filter
     private var liveCameraViewfinder: some View {
         GeometryReader { geo in
             let side = geo.size.width
@@ -315,18 +301,12 @@ struct ContentView: View {
                         }
                         .gesture(
                             MagnificationGesture()
-                                .onChanged { value in
-                                    camera.setZoom(baseZoomFactor * value)
-                                }
-                                .onEnded { _ in
-                                    baseZoomFactor = camera.zoomFactor
-                                }
+                                .onChanged { value in camera.setZoom(baseZoomFactor * value) }
+                                .onEnded { _ in baseZoomFactor = camera.zoomFactor }
                         )
                 } else {
                     VStack(spacing: 10) {
-                        Image(systemName: "camera.fill")
-                            .font(.system(size: 36))
-                            .foregroundColor(.gray)
+                        Image(systemName: "camera.fill").font(.system(size: 36)).foregroundColor(.gray)
                         Text(camera.errorMessage ?? "Đang khởi động camera...")
                             .font(.system(size: 14, design: .rounded))
                             .foregroundColor(.gray)
@@ -338,7 +318,6 @@ struct ContentView: View {
                 }
 
                 VStack {
-                    // TOP ROW: Top-Left = Mic | Center = Recording Timer | Top-Right = 1x Zoom
                     HStack {
                         Button {
                             camera.isMicEnabled.toggle()
@@ -393,7 +372,6 @@ struct ContentView: View {
 
                     Spacer()
 
-                    // BOTTOM ROW: Bottom-Left = Flash | Bottom-Right = Sparkles (Filter & PTB)
                     HStack {
                         Button {
                             camera.isFlashOn.toggle()
@@ -426,13 +404,12 @@ struct ContentView: View {
             .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 48, style: .continuous)
-                    .stroke(camera.isRecordingVideo ? Color.red : Color.white.opacity(0.12), lineWidth: camera.isRecordingVideo ? 3 : 1)
+                    .stroke(camera.isRecordingVideo ? Color.red : Color.white.opacity(0.14), lineWidth: camera.isRecordingVideo ? 3 : 1)
             )
         }
         .aspectRatio(1, contentMode: .fit)
     }
 
-    // MARK: - SHUTTER ROW (Gallery | White Shutter with Accent Ring | Flip Camera)
     private var cameraBottomControls: some View {
         HStack {
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
@@ -510,7 +487,6 @@ struct ContentView: View {
         .padding(.horizontal, 18)
     }
 
-    // MARK: - HISTORY PILL ROW ("[9] Lịch sử ⌄" matching screenshot!)
     private var historyPillRow: some View {
         Button {
             withAnimation(.easeOut(duration: 0.22)) {
@@ -536,7 +512,6 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - FLOATING BOTTOM DOCK (3 icons matching screenshot: Grid | Home | Friends/Messages)
     private var floatingBottomDock: some View {
         HStack(spacing: 22) {
             Button {
@@ -588,10 +563,15 @@ struct ContentView: View {
         .clipShape(Capsule())
     }
 
-    // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Pressing X responds in 0ms!)
+    // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Full-Theme Background!)
     private var captureEditorOverlay: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            LinearGradient(
+                colors: currentTheme.bgHexColors.map { Color(hex: $0) },
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
             VStack(spacing: 12) {
                 HStack {
@@ -729,7 +709,6 @@ struct ContentView: View {
                 Spacer(minLength: 2)
 
                 HStack {
-                    // INSTANT X BUTTON (0ms response!)
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         resetEditorInstantly()
@@ -738,7 +717,7 @@ struct ContentView: View {
                             .font(.system(size: 22, weight: .bold))
                             .foregroundColor(.white)
                             .frame(width: 58, height: 58)
-                            .background(Color.white.opacity(0.15))
+                            .background(Color.black.opacity(0.3))
                             .clipShape(Circle())
                     }
 
@@ -764,7 +743,7 @@ struct ContentView: View {
                             .font(.system(size: 22, weight: .bold))
                             .foregroundColor(.white)
                             .frame(width: 58, height: 58)
-                            .background(Color.white.opacity(0.15))
+                            .background(Color.black.opacity(0.3))
                             .clipShape(Circle())
                     }
                 }
@@ -775,7 +754,6 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - EMPTY FEED PAGE
     private var emptyFeedPage: some View {
         VStack(spacing: 16) {
             HStack {
@@ -800,15 +778,13 @@ struct ContentView: View {
 
             Spacer()
 
-            Image(systemName: "sparkles")
-                .font(.system(size: 46))
-                .foregroundColor(accentColor)
+            Image(systemName: "sparkles").font(.system(size: 46)).foregroundColor(accentColor)
             Text("Chưa có ảnh hay video nào")
                 .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
             Text("Vuốt xuống để về Camera — chạm chụp ảnh hoặc nhấn giữ nút tròn để quay video!")
                 .font(.system(size: 14, design: .rounded))
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
@@ -829,7 +805,6 @@ struct ContentView: View {
         .padding(.horizontal, 16)
     }
 
-    // MARK: - FEED POST PAGE (Static phút/giờ/ngày + Video Speaker)
     @ViewBuilder
     private func feedPostPage(_ post: LocketPost) -> some View {
         let isThisPageVisible = (selectedTab == 1 && activePageID == post.id.uuidString && !isEditingCapture)
@@ -852,16 +827,12 @@ struct ContentView: View {
                 Menu {
                     Button("Tất cả bạn bè") { selectedFriendFilterID = nil }
                     ForEach(cloud.friends) { f in
-                        Button("\(f.avatarEmoji) \(f.displayName)") {
-                            selectedFriendFilterID = f.id
-                        }
+                        Button("\(f.avatarEmoji) \(f.displayName)") { selectedFriendFilterID = f.id }
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(selectedFriendName)
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 11, weight: .bold))
+                        Text(selectedFriendName).font(.system(size: 15, weight: .bold, design: .rounded))
+                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                     }
                     .foregroundColor(.white)
                     .padding(.horizontal, 16)
@@ -892,13 +863,9 @@ struct ContentView: View {
                 ZStack {
                     if let vidName = post.videoFileName {
                         let vidURL = SharedStore.shared.videoURL(fileName: vidName)
-                        VideoLoopPlayerView(
-                            url: vidURL,
-                            isMuted: isVideoMuted,
-                            isPlaying: isThisPageVisible
-                        )
-                        .frame(width: side, height: side)
-                        .clipped()
+                        VideoLoopPlayerView(url: vidURL, isMuted: isVideoMuted, isPlaying: isThisPageVisible)
+                            .frame(width: side, height: side)
+                            .clipped()
 
                         VStack {
                             HStack {
@@ -978,7 +945,7 @@ struct ContentView: View {
                 Text("•").foregroundColor(.white.opacity(0.6))
                 Text(post.createdAt.shortTimeAgo())
                     .font(.system(size: 14, design: .rounded))
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(.white.opacity(0.75))
             }
 
             HStack(spacing: 10) {
@@ -1028,12 +995,8 @@ struct ContentView: View {
                     withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
                 } label: {
                     ZStack {
-                        Circle()
-                            .stroke(accentColor, lineWidth: 3.5)
-                            .frame(width: 58, height: 58)
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: 46, height: 46)
+                        Circle().stroke(accentColor, lineWidth: 3.5).frame(width: 58, height: 58)
+                        Circle().fill(Color.white).frame(width: 46, height: 46)
                     }
                 }
 
@@ -1044,9 +1007,7 @@ struct ContentView: View {
                         SharedStore.shared.pinToWidget(post)
                         posts = SharedStore.shared.loadPosts()
                         showToast("Đã ghim lên Widget ✨")
-                    } label: {
-                        Label("Đặt làm ảnh Widget", systemImage: "pin.fill")
-                    }
+                    } label: { Label("Đặt làm ảnh Widget", systemImage: "pin.fill") }
 
                     Button {
                         if let vidName = post.videoFileName {
@@ -1057,17 +1018,13 @@ struct ContentView: View {
                             UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
                             showToast("Đã lưu ảnh về máy 📸")
                         }
-                    } label: {
-                        Label("Lưu vào Thư viện", systemImage: "arrow.down.to.line")
-                    }
+                    } label: { Label("Lưu vào Thư viện", systemImage: "arrow.down.to.line") }
 
                     Button(role: .destructive) {
                         SharedStore.shared.deletePost(post)
                         posts = SharedStore.shared.loadPosts()
                         if posts.isEmpty { activePageID = "camera" }
-                    } label: {
-                        Label("Xóa bài này", systemImage: "trash")
-                    }
+                    } label: { Label("Xóa bài này", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 20, weight: .bold))
@@ -1102,7 +1059,7 @@ struct ContentView: View {
                         .foregroundColor(selectedRecipientIDs.isEmpty ? .black : .white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(selectedRecipientIDs.isEmpty ? accentColor : Color.white.opacity(0.14))
+                        .background(selectedRecipientIDs.isEmpty ? accentColor : Color.black.opacity(0.28))
                         .clipShape(Capsule())
                 }
 
@@ -1114,13 +1071,12 @@ struct ContentView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(friend.avatarEmoji)
-                            Text(friend.displayName)
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            Text(friend.displayName).font(.system(size: 12, weight: .semibold, design: .rounded))
                         }
                         .foregroundColor(isSelected ? .black : .white)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
-                        .background(isSelected ? accentColor : Color.white.opacity(0.14))
+                        .background(isSelected ? accentColor : Color.black.opacity(0.28))
                         .clipShape(Capsule())
                     }
                 }
@@ -1137,10 +1093,10 @@ struct ContentView: View {
             if !ptbShots.isEmpty {
                 Button("Chụp lại") { ptbShots.removeAll() }
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.8))
+                    .foregroundColor(.white.opacity(0.85))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.15))
+                    .background(Color.black.opacity(0.3))
                     .clipShape(Capsule())
             }
         }
@@ -1174,7 +1130,7 @@ struct ContentView: View {
                             .foregroundColor(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .background(audio.isRecording ? Color.red : Color.white.opacity(0.16))
+                            .background(audio.isRecording ? Color.red : Color.black.opacity(0.3))
                             .clipShape(Capsule())
                         }
                     }
@@ -1187,7 +1143,7 @@ struct ContentView: View {
                             .foregroundColor(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .background(showStickerBar ? Color.white.opacity(0.3) : Color.white.opacity(0.16))
+                            .background(showStickerBar ? Color.white.opacity(0.28) : Color.black.opacity(0.3))
                             .clipShape(Capsule())
                     }
 
@@ -1200,7 +1156,7 @@ struct ContentView: View {
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
-                                .background(Color.white.opacity(0.16))
+                                .background(Color.black.opacity(0.3))
                                 .clipShape(Capsule())
                         }
                     }
@@ -1217,7 +1173,7 @@ struct ContentView: View {
                                 Text(sticker.emoji.isEmpty ? "✕" : sticker.emoji)
                                     .font(.system(size: 22))
                                     .frame(width: 38, height: 38)
-                                    .background(selectedSticker.id == sticker.id ? accentColor.opacity(0.35) : Color.white.opacity(0.12))
+                                    .background(selectedSticker.id == sticker.id ? accentColor.opacity(0.35) : Color.black.opacity(0.28))
                                     .clipShape(Circle())
                             }
                         }
@@ -1227,38 +1183,24 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Filter & PTB Sheet
     private var filterAndPTBSheet: some View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("🎞️ Bộ lọc màu")
-                        .font(.headline)
-                        .foregroundColor(.white)
+                    Text("🎞️ Bộ lọc màu").font(.headline).foregroundColor(.white)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
                             ForEach(CameraFilterType.allCases) { filter in
                                 Button {
                                     selectedFilter = filter
-                                    if let raw = rawCapturedImage {
-                                        applyFilterAsync(filter: filter, to: raw)
-                                    }
+                                    if let raw = rawCapturedImage { applyFilterAsync(filter: filter, to: raw) }
                                 } label: {
                                     VStack(spacing: 6) {
                                         Circle()
-                                            .fill(
-                                                LinearGradient(
-                                                    colors: filter.previewColors.map { Color(hex: $0) },
-                                                    startPoint: .topLeading,
-                                                    endPoint: .bottomTrailing
-                                                )
-                                            )
+                                            .fill(LinearGradient(colors: filter.previewColors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
                                             .frame(width: 54, height: 54)
-                                            .overlay(
-                                                Circle()
-                                                    .stroke(selectedFilter == filter ? accentColor : Color.white.opacity(0.2), lineWidth: selectedFilter == filter ? 3 : 1)
-                                            )
+                                            .overlay(Circle().stroke(selectedFilter == filter ? accentColor : Color.white.opacity(0.2), lineWidth: selectedFilter == filter ? 3 : 1))
                                         Text(filter.rawValue)
                                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                                             .foregroundColor(selectedFilter == filter ? accentColor : .white)
@@ -1270,21 +1212,15 @@ struct ContentView: View {
 
                     Divider()
 
-                    Text("📸 Photobooth Cục Bộ")
-                        .font(.headline)
-                        .foregroundColor(.white)
+                    Text("📸 Photobooth Cục Bộ").font(.headline).foregroundColor(.white)
 
                     Picker("Số ảnh", selection: $ptbLayout) {
-                        ForEach(PhotoboothLayout.allCases) { layout in
-                            Text(layout.rawValue).tag(layout)
-                        }
+                        ForEach(PhotoboothLayout.allCases) { layout in Text(layout.rawValue).tag(layout) }
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: ptbLayout) { _, _ in
                         ptbShots.removeAll()
-                        if ptbLayout != .single && ptbTheme == .none {
-                            ptbTheme = .classicWhite
-                        }
+                        if ptbLayout != .single && ptbTheme == .none { ptbTheme = .classicWhite }
                     }
 
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -1307,7 +1243,10 @@ struct ContentView: View {
                 }
                 .padding()
             }
-            .background(Color.black.ignoresSafeArea())
+            .background(
+                LinearGradient(colors: currentTheme.bgHexColors.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            )
             .navigationTitle("Tạo diện mạo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1321,7 +1260,6 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Categorized Caption Sheet
     private var captionPickerSheet: some View {
         NavigationView {
             ScrollView {
@@ -1330,9 +1268,7 @@ struct ContentView: View {
                         let items = CaptionStyle.presets.filter { $0.section == sec }
                         if !items.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(sec)
-                                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                                    .foregroundColor(.white)
+                                Text(sec).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundColor(.white)
 
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
                                     ForEach(items) { style in
@@ -1364,26 +1300,25 @@ struct ContentView: View {
                 }
                 .padding()
             }
-            .background(Color.black.ignoresSafeArea())
+            .background(
+                LinearGradient(colors: currentTheme.bgHexColors.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            )
             .navigationTitle("Chú thích CamTu")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Đóng") { showCaptionSheet = false }
-                        .foregroundColor(accentColor)
+                    Button("Đóng") { showCaptionSheet = false }.foregroundColor(accentColor)
                 }
             }
         }
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Non-blocking Helper Actions
     private func applyFilterAsync(filter: CameraFilterType, to raw: UIImage) {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = FilterEngine.shared.apply(filter: filter, to: raw)
-            DispatchQueue.main.async {
-                self.previewImage = result
-            }
+            DispatchQueue.main.async { self.previewImage = result }
         }
     }
 
@@ -1416,11 +1351,7 @@ struct ContentView: View {
                         let shotsCopy = self.ptbShots
                         self.ptbShots.removeAll()
                         DispatchQueue.global(qos: .userInitiated).async {
-                            let composed = FilterEngine.shared.composePhotobooth(
-                                shots: shotsCopy,
-                                layout: currentLayout,
-                                theme: currentTheme
-                            )
+                            let composed = FilterEngine.shared.composePhotobooth(shots: shotsCopy, layout: currentLayout, theme: currentTheme)
                             DispatchQueue.main.async {
                                 self.rawCapturedImage = composed
                                 self.previewImage = composed
@@ -1459,7 +1390,6 @@ struct ContentView: View {
         let filt = selectedFilter == .original ? nil : selectedFilter.rawValue
         let recipients = Array(selectedRecipientIDs)
 
-        // Close editor IMMEDIATELY (0ms lag!), save to disk in background
         resetEditorInstantly(keepTempFilesForSave: true)
 
         DispatchQueue.global(qos: .userInitiated).async {
@@ -1500,11 +1430,8 @@ struct ContentView: View {
         }
     }
 
-    /// Instant non-blocking X button reset!
     private func resetEditorInstantly(keepTempFilesForSave: Bool = false) {
         let oldVidURL = previewVideoURL
-
-        // Clear UI state immediately (no heavy animation, no disk IO on main thread!)
         rawCapturedImage = nil
         previewImage = nil
         previewVideoURL = nil
@@ -1526,14 +1453,10 @@ struct ContentView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(.easeOut(duration: 0.2)) {
-            toastMessage = text
-        }
+        withAnimation(.easeOut(duration: 0.2)) { toastMessage = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             withAnimation(.easeOut(duration: 0.2)) {
-                if toastMessage == text {
-                    toastMessage = nil
-                }
+                if toastMessage == text { toastMessage = nil }
             }
         }
     }

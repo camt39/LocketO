@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -13,15 +13,10 @@ final class FilterEngine {
     private let context = CIContext()
 
     func apply(filter: CameraFilterType, to image: UIImage) -> UIImage {
-        guard filter != .original, let ciImage = CIImage(image: image) else {
-            return image
-        }
-
+        guard filter != .original, let ciImage = CIImage(image: image) else { return image }
         var output: CIImage = ciImage
-
         switch filter {
-        case .original:
-            return image
+        case .original: return image
         case .film35mm:
             let mono = CIFilter.photoEffectTransfer()
             mono.inputImage = ciImage
@@ -79,30 +74,20 @@ final class FilterEngine {
             fade.inputImage = ciImage
             if let out = fade.outputImage { output = out }
         }
-
-        guard let cg = context.createCGImage(output, from: output.extent) else {
-            return image
-        }
+        guard let cg = context.createCGImage(output, from: output.extent) else { return image }
         return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    func composePhotobooth(
-        shots: [UIImage],
-        layout: PhotoboothLayout,
-        theme: PhotoboothFrameTheme
-    ) -> UIImage {
+    func composePhotobooth(shots: [UIImage], layout: PhotoboothLayout, theme: PhotoboothFrameTheme) -> UIImage {
         let canvasSize = CGSize(width: 1080, height: 1080)
         let renderer = UIGraphicsImageRenderer(size: canvasSize)
-
         return renderer.image { ctx in
-            let bgColor = UIColor(hex: theme.bgHex)
-            bgColor.setFill()
+            UIColor(hex: theme.bgHex).setFill()
             ctx.fill(CGRect(origin: .zero, size: canvasSize))
 
             let pad: CGFloat = theme == .none ? 0 : 38
             let bottomFooter: CGFloat = theme == .none ? 0 : 96
             let gap: CGFloat = 18
-
             let contentW = canvasSize.width - pad * 2
             let contentH = canvasSize.height - pad - bottomFooter
 

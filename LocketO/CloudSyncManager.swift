@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -29,11 +29,8 @@ final class CloudSyncManager: ObservableObject {
         SharedStore.shared.supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
-    private var anonKey: String {
-        SharedStore.shared.supabaseAnon
-    }
+    private var anonKey: String { SharedStore.shared.supabaseAnon }
 
-    /// Clean username: lowercase alphanumeric + underscore/dot
     func sanitizeUsername(_ raw: String) -> String {
         let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "@", with: "")
@@ -58,18 +55,13 @@ final class CloudSyncManager: ObservableObject {
         return req
     }
 
-    // MARK: - Auth bằng Username + Mật khẩu (Đăng nhập được trên nhiều iPhone!)
     func signUpWithUsername(rawUsername: String, password: String, displayName: String) async -> String {
         guard SharedStore.shared.isCloudConfigured else {
-            return "Chưa gắn link máy chủ Supabase trong Cài đặt ⚙️."
+            return "Chưa gắn máy chủ Supabase trong Cài đặt."
         }
         let username = sanitizeUsername(rawUsername)
-        guard username.count >= 3 else {
-            return "Username cần ít nhất 3 ký tự (chữ thường, số hoặc _)."
-        }
-        guard password.count >= 6 else {
-            return "Mật khẩu cần ít nhất 6 ký tự."
-        }
+        guard username.count >= 3 else { return "Username cần ít nhất 3 ký tự (chữ thường, số hoặc _)." }
+        guard password.count >= 6 else { return "Mật khẩu cần ít nhất 6 ký tự." }
 
         isLoading = true
         defer { isLoading = false }
@@ -101,11 +93,10 @@ final class CloudSyncManager: ObservableObject {
                     await refreshAll()
                     return "Tạo tài khoản @\(username) thành công! 🎉"
                 } else {
-                    return "Hãy tắt mục Confirm Email trên Supabase (Authentication → Providers → Email) rồi thử lại."
+                    return "Hãy tắt Confirm Email trên Supabase (Authentication → Providers → Email) rồi thử lại."
                 }
             } else {
-                let err = (json["msg"] as? String) ?? (json["error_description"] as? String) ?? "Username @\(username) đã có người dùng hoặc lỗi (\(code))."
-                return err
+                return (json["msg"] as? String) ?? (json["error_description"] as? String) ?? "Username @\(username) đã có người dùng."
             }
         } catch {
             return "Lỗi mạng: \(error.localizedDescription)"
@@ -114,7 +105,7 @@ final class CloudSyncManager: ObservableObject {
 
     func signInWithUsername(rawUsername: String, password: String) async -> String {
         guard SharedStore.shared.isCloudConfigured else {
-            return "Chưa gắn link máy chủ Supabase trong Cài đặt ⚙️."
+            return "Chưa gắn máy chủ Supabase trong Cài đặt."
         }
         let username = sanitizeUsername(rawUsername)
         guard !username.isEmpty else { return "Vui lòng nhập Username." }
@@ -165,15 +156,12 @@ final class CloudSyncManager: ObservableObject {
         self.incomingRequests = []
     }
 
-    // MARK: - Profile Sync
     private func fetchMyProfile(uid: String, fallbackUsername: String) async {
         guard let req = makeRequest(path: "/rest/v1/profiles?id=eq.\(uid)&select=*") else { return }
         if let (data, _) = try? await URLSession.shared.data(for: req),
            let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
            let p = arr.first {
-            if let name = p["display_name"] as? String, !name.isEmpty {
-                SharedStore.shared.displayName = name
-            }
+            if let name = p["display_name"] as? String, !name.isEmpty { SharedStore.shared.displayName = name }
             if let uname = p["username"] as? String, !uname.isEmpty {
                 SharedStore.shared.authUsername = uname
                 self.currentUsername = uname
@@ -198,7 +186,6 @@ final class CloudSyncManager: ObservableObject {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    // MARK: - Add Friend by @username
     func addFriendByUsername(_ rawInput: String) async -> String {
         let targetUname = sanitizeUsername(rawInput)
         guard !targetUname.isEmpty else { return "Vui lòng nhập @username của bạn bè." }
@@ -215,7 +202,7 @@ final class CloudSyncManager: ObservableObject {
             )
             friends.append(localFriend)
             SharedStore.shared.saveFriends(friends)
-            return "Đã thêm @\(targetUname) ở chế độ cục bộ! (Gắn Supabase để đồng bộ Online)"
+            return "Đã thêm @\(targetUname) ở chế độ cục bộ!"
         }
 
         isLoading = true
@@ -280,7 +267,6 @@ final class CloudSyncManager: ObservableObject {
         }
     }
 
-    // MARK: - Refresh Friends & Cloud Posts
     func refreshAll() async {
         guard isCloudReady else { return }
         await refreshFriends()

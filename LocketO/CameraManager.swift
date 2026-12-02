@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -59,20 +59,14 @@ final class CameraManager: NSObject, ObservableObject {
 
     func startSession() {
         sessionQueue.async {
-            if !self.isConfigured {
-                self.configureSession(position: .back)
-            }
-            if !self.session.isRunning {
-                self.session.startRunning()
-            }
+            if !self.isConfigured { self.configureSession(position: .back) }
+            if !self.session.isRunning { self.session.startRunning() }
         }
     }
 
     func stopSession() {
         sessionQueue.async {
-            if self.session.isRunning {
-                self.session.stopRunning()
-            }
+            if self.session.isRunning { self.session.stopRunning() }
         }
     }
 
@@ -80,9 +74,7 @@ final class CameraManager: NSObject, ObservableObject {
         session.beginConfiguration()
         session.sessionPreset = .high
 
-        if let current = currentVideoInput {
-            session.removeInput(current)
-        }
+        if let current = currentVideoInput { session.removeInput(current) }
 
         guard let videoDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
               let videoInput = try? AVCaptureDeviceInput(device: videoDevice),
@@ -94,7 +86,6 @@ final class CameraManager: NSObject, ObservableObject {
         session.addInput(videoInput)
         currentVideoInput = videoInput
 
-        // Attach Microphone for Video Recording
         if currentAudioInput == nil,
            let audioDevice = AVCaptureDevice.default(for: .audio),
            let audioInput = try? AVCaptureDeviceInput(device: audioDevice),
@@ -146,14 +137,11 @@ final class CameraManager: NSObject, ObservableObject {
                 try device.lockForConfiguration()
                 device.videoZoomFactor = clamped
                 device.unlockForConfiguration()
-                DispatchQueue.main.async {
-                    self.zoomFactor = clamped
-                }
+                DispatchQueue.main.async { self.zoomFactor = clamped }
             } catch {}
         }
     }
 
-    // MARK: - Take Photo
     func capturePhoto() {
         sessionQueue.async {
             let settings = AVCapturePhotoSettings()
@@ -164,26 +152,19 @@ final class CameraManager: NSObject, ObservableObject {
         }
     }
 
-    // MARK: - Record Video
     func startRecordingVideo() {
         sessionQueue.async {
             guard !self.movieOutput.isRecording else { return }
-
-            // Configure torch if back camera + flash on
             if !self.isUsingFrontCamera, self.isFlashOn, let device = self.currentVideoInput?.device, device.hasTorch {
                 try? device.lockForConfiguration()
                 try? device.setTorchModeOn(level: 0.7)
                 device.unlockForConfiguration()
             }
-
-            // Respect Mic toggle
             if let audioConn = self.movieOutput.connection(with: .audio) {
                 audioConn.isEnabled = self.isMicEnabled
             }
-            if let videoConn = self.movieOutput.connection(with: .video) {
-                if videoConn.isVideoMirroringSupported {
-                    videoConn.isVideoMirrored = self.isUsingFrontCamera
-                }
+            if let videoConn = self.movieOutput.connection(with: .video), videoConn.isVideoMirroringSupported {
+                videoConn.isVideoMirrored = self.isUsingFrontCamera
             }
 
             let tempURL = FileManager.default.temporaryDirectory
@@ -200,9 +181,7 @@ final class CameraManager: NSObject, ObservableObject {
                     guard let self, let start = self.recordStartDate else { return }
                     let elapsed = Date().timeIntervalSince(start)
                     self.recordingSeconds = min(elapsed, self.maxVideoDuration)
-                    if elapsed >= self.maxVideoDuration {
-                        self.stopRecordingVideo()
-                    }
+                    if elapsed >= self.maxVideoDuration { self.stopRecordingVideo() }
                 }
             }
         }
@@ -215,9 +194,7 @@ final class CameraManager: NSObject, ObservableObject {
                 device.torchMode = .off
                 device.unlockForConfiguration()
             }
-            if self.movieOutput.isRecording {
-                self.movieOutput.stopRecording()
-            }
+            if self.movieOutput.isRecording { self.movieOutput.stopRecording() }
         }
         DispatchQueue.main.async {
             self.recordTimer?.invalidate()
@@ -229,19 +206,12 @@ final class CameraManager: NSObject, ObservableObject {
 
 extension CameraManager: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil,
-              let data = photo.fileDataRepresentation(),
-              var image = UIImage(data: data) else { return }
-
+        guard error == nil, let data = photo.fileDataRepresentation(), var image = UIImage(data: data) else { return }
         image = image.fixedOrientation().croppedToSquare()
-
         if isUsingFrontCamera, let cg = image.cgImage {
             image = UIImage(cgImage: cg, scale: image.scale, orientation: .upMirrored).fixedOrientation()
         }
-
-        DispatchQueue.main.async {
-            self.onShotCaptured?(image)
-        }
+        DispatchQueue.main.async { self.onShotCaptured?(image) }
     }
 }
 
@@ -256,7 +226,6 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate {
         if let cg = try? generator.copyCGImage(at: time, actualTime: nil) {
             thumb = UIImage(cgImage: cg).fixedOrientation().croppedToSquare()
         }
-
         DispatchQueue.main.async {
             self.isRecordingVideo = false
             self.recordTimer?.invalidate()
@@ -270,20 +239,15 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate {
 
 struct CameraPreviewView: UIViewRepresentable {
     let session: AVCaptureSession
-
     func makeUIView(context: Context) -> PreviewUIView {
         let view = PreviewUIView()
         view.videoPreviewLayer.session = session
         view.videoPreviewLayer.videoGravity = .resizeAspectFill
         return view
     }
-
     func updateUIView(_ uiView: PreviewUIView, context: Context) {}
-
     final class PreviewUIView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var videoPreviewLayer: AVCaptureVideoPreviewLayer {
-            layer as! AVCaptureVideoPreviewLayer
-        }
+        var videoPreviewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
     }
 }

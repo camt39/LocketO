@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -28,7 +28,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Hồ sơ & Locket Gold") {
+                Section("Hồ sơ & Giao diện toàn ứng dụng") {
                     TextField("Tên hiển thị", text: $displayName)
                     Toggle("Bật huy hiệu Locket Gold 👑", isOn: $isGoldBadge)
                     HStack {
@@ -39,12 +39,50 @@ struct SettingsView: View {
                             .keyboardType(.numberPad)
                             .frame(width: 70)
                     }
-                    Picker("Chủ đề máy ảnh (Theme)", selection: $cameraTheme) {
-                        ForEach(CameraTheme.allCases) { theme in
-                            Text(theme.rawValue).tag(theme)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Chủ đề màu toàn ứng dụng (Theme)")
+                            .font(.subheadline)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(CameraTheme.allCases) { theme in
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            cameraTheme = theme
+                                        }
+                                    } label: {
+                                        VStack(spacing: 6) {
+                                            ZStack {
+                                                Circle()
+                                                    .fill(
+                                                        LinearGradient(
+                                                            colors: theme.bgHexColors.map { Color(hex: $0) },
+                                                            startPoint: .topLeading,
+                                                            endPoint: .bottomTrailing
+                                                        )
+                                                    )
+                                                    .frame(width: 48, height: 48)
+                                                Circle()
+                                                    .fill(Color(hex: theme.accentHex))
+                                                    .frame(width: 18, height: 18)
+                                            }
+                                            .overlay(
+                                                Circle()
+                                                    .stroke(cameraTheme == theme ? Color(hex: theme.accentHex) : Color.white.opacity(0.25), lineWidth: cameraTheme == theme ? 3 : 1)
+                                            )
+                                            Text(theme.rawValue)
+                                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                                .foregroundColor(cameraTheme == theme ? Color(hex: theme.accentHex) : .white)
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 4)
                         }
                     }
                 }
+                .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
 
                 Section("Máy chủ kết bạn Online (Supabase miễn phí)") {
                     TextField("Project URL (https://xxx.supabase.co)", text: $supabaseURL)
@@ -54,10 +92,11 @@ struct SettingsView: View {
                     TextField("Anon Public Key", text: $supabaseAnon)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
-                    Text(supabaseURL.isEmpty || supabaseAnon.isEmpty ? "Chưa cấu hình — App đang chạy cục bộ." : "Đã cấu hình — Mở mục Bạn bè để Đăng nhập/Đăng ký.")
+                    Text(supabaseURL.isEmpty || supabaseAnon.isEmpty ? "Chưa gắn máy chủ — App đang chạy cục bộ." : "Đã gắn máy chủ — Sang tab Bạn bè để Đăng nhập @username.")
                         .font(.caption)
-                        .foregroundColor(supabaseURL.isEmpty ? .secondary : .green)
+                        .foregroundColor(supabaseURL.isEmpty ? .white.opacity(0.7) : .green)
                 }
+                .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
 
                 Section("Khung viền Widget màn hình chính") {
                     Picker("Kiểu viền", selection: $frameMode) {
@@ -81,10 +120,7 @@ struct SettingsView: View {
                             }
                         } label: {
                             HStack {
-                                if isDownloadingFrame {
-                                    ProgressView()
-                                        .padding(.trailing, 6)
-                                }
+                                if isDownloadingFrame { ProgressView().padding(.trailing, 6) }
                                 Text("Tải & Áp dụng viền PNG lên Widget")
                                     .foregroundColor(Color(hex: cameraTheme.accentHex))
                             }
@@ -93,26 +129,10 @@ struct SettingsView: View {
                     }
 
                     if let statusText {
-                        Text(statusText)
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
+                        Text(statusText).font(.footnote).foregroundColor(.white.opacity(0.75))
                     }
                 }
-
-                Section("Thông tin kỹ thuật") {
-                    HStack {
-                        Text("App Group")
-                        Spacer()
-                        Text(SharedStore.shared.appGroupID)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    Button("Làm mới Widget ngay") {
-                        WidgetCenter.shared.reloadAllTimelines()
-                        onSaved("Đã làm mới Widget ✨")
-                        dismiss()
-                    }
-                }
+                .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
 
                 Section("Về Locket O") {
                     HStack {
@@ -132,9 +152,9 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("6.0.0 • \(AppSignature.editionTag)")
+                        Text("7.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundColor(.white.opacity(0.7))
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -146,7 +166,17 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
             }
+            .scrollContentBackground(.hidden)
+            .background(
+                LinearGradient(
+                    colors: cameraTheme.bgHexColors.map { Color(hex: $0) },
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            )
             .navigationTitle("Cài đặt Gold")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -160,7 +190,7 @@ struct SettingsView: View {
                         SharedStore.shared.supabaseURL = supabaseURL
                         SharedStore.shared.supabaseAnon = supabaseAnon
                         WidgetCenter.shared.reloadAllTimelines()
-                        onSaved("Đã lưu cài đặt ✨")
+                        onSaved("Đã đổi giao diện \(cameraTheme.rawValue) ✨")
                         dismiss()
                     }
                     .foregroundColor(Color(hex: cameraTheme.accentHex))

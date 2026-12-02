@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V6 Ultra-Smooth & Username Account Edition
+//  Locket O — V7 Full-Theme & Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -36,13 +36,7 @@ struct LocketTimelineProvider: TimelineProvider {
         let img = latest.flatMap { SharedStore.shared.loadImage(fileName: $0.imageFileName) }
         let mode = SharedStore.shared.widgetFrameMode
         let frameImg = mode == .customPNG ? SharedStore.shared.loadCustomFrameImage() : nil
-        return LocketWidgetEntry(
-            date: Date(),
-            post: latest,
-            image: img,
-            frameMode: mode,
-            customFrameImage: frameImg
-        )
+        return LocketWidgetEntry(date: Date(), post: latest, image: img, frameMode: mode, customFrameImage: frameImg)
     }
 }
 
@@ -62,9 +56,7 @@ struct LocketOWidgetEntryView: View {
                     VStack {
                         HStack {
                             Spacer()
-                            Text(sticker)
-                                .font(.system(size: 26))
-                                .padding(10)
+                            Text(sticker).font(.system(size: 26)).padding(10)
                         }
                         Spacer()
                     }
@@ -84,21 +76,11 @@ struct LocketOWidgetEntryView: View {
                 }
             } else {
                 ZStack {
-                    LinearGradient(
-                        colors: [Color(hex: "#1C1C1E"), Color.black],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                    LinearGradient(colors: [Color(hex: "#1C1C1E"), Color.black], startPoint: .topLeading, endPoint: .bottomTrailing)
                     VStack(spacing: 6) {
-                        Image(systemName: "camera.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundColor(Color(hex: "#FFB800"))
-                        Text(AppSignature.appName)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                        Text("Chụp 1 ảnh để hiện ở đây")
-                            .font(.system(size: 10, design: .rounded))
-                            .foregroundColor(.gray)
+                        Image(systemName: "camera.circle.fill").font(.system(size: 32)).foregroundColor(Color(hex: "#FFB800"))
+                        Text(AppSignature.appName).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundColor(.white)
+                        Text("Chụp 1 ảnh để hiện ở đây").font(.system(size: 10, design: .rounded)).foregroundColor(.gray)
                     }
                     .padding(8)
                 }
@@ -115,14 +97,7 @@ struct LocketOWidgetEntryView: View {
             EmptyView()
         case .goldGlow:
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color(hex: "#FFE066"), Color(hex: "#FFB800"), Color(hex: "#FF7A00")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 6
-                )
+                .stroke(LinearGradient(colors: [Color(hex: "#FFE066"), Color(hex: "#FFB800"), Color(hex: "#FF7A00")], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 6)
         case .polaroid:
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Color.white, lineWidth: 8)

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -75,13 +75,26 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func clearRecording() {
-        stopRecording()
-        stopPlayback()
-        if let url = recordedURL {
-            try? FileManager.default.removeItem(at: url)
-        }
+        let oldRecorder = recorder
+        let oldPlayer = player
+        let oldURL = recordedURL
+        recorder = nil
+        player = nil
+        timer?.invalidate()
+        timer = nil
+        isRecording = false
+        isPlaying = false
+        playingPostID = nil
         recordedURL = nil
         recordedDuration = 0
+
+        DispatchQueue.global(qos: .utility).async {
+            oldRecorder?.stop()
+            oldPlayer?.stop()
+            if let oldURL {
+                try? FileManager.default.removeItem(at: oldURL)
+            }
+        }
     }
 
     func play(url: URL, postID: UUID? = nil) {

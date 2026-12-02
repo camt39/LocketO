@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -26,15 +26,16 @@ struct VideoLoopPlayerView: UIViewRepresentable {
         context.coordinator.update(url: url, in: uiView, isMuted: isMuted, isPlaying: isPlaying)
     }
 
+    static func dismantleUIView(_ uiView: PlayerContainerView, coordinator: Coordinator) {
+        coordinator.teardown()
+    }
+
     final class Coordinator {
         private var player: AVQueuePlayer?
         private var looper: AVPlayerLooper?
         private var currentURL: URL?
 
         func configure(url: URL, in view: PlayerContainerView, isMuted: Bool, isPlaying: Bool) {
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try? AVAudioSession.sharedInstance().setActive(true)
-
             let item = AVPlayerItem(url: url)
             let queue = AVQueuePlayer(playerItem: item)
             let looper = AVPlayerLooper(player: queue, templateItem: item)
@@ -56,7 +57,7 @@ struct VideoLoopPlayerView: UIViewRepresentable {
 
         func update(url: URL, in view: PlayerContainerView, isMuted: Bool, isPlaying: Bool) {
             if currentURL != url {
-                player?.pause()
+                teardown()
                 configure(url: url, in: view, isMuted: isMuted, isPlaying: isPlaying)
                 return
             }
@@ -70,10 +71,21 @@ struct VideoLoopPlayerView: UIViewRepresentable {
             }
         }
 
-        deinit {
-            player?.pause()
+        func teardown() {
+            let p = player
+            let l = looper
             player = nil
             looper = nil
+            currentURL = nil
+            p?.pause()
+            DispatchQueue.global(qos: .utility).async {
+                _ = l
+                p?.removeAllItems()
+            }
+        }
+
+        deinit {
+            teardown()
         }
     }
 

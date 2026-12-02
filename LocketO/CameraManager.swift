@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -196,7 +196,7 @@ final class CameraManager: NSObject, ObservableObject {
                 self.recordingSeconds = 0
                 self.recordStartDate = Date()
                 self.recordTimer?.invalidate()
-                self.recordTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                self.recordTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
                     guard let self, let start = self.recordStartDate else { return }
                     let elapsed = Date().timeIntervalSince(start)
                     self.recordingSeconds = min(elapsed, self.maxVideoDuration)

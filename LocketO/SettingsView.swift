@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -132,7 +132,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("5.0.0 • \(AppSignature.editionTag)")
+                        Text("6.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }

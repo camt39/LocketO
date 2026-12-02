@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -17,6 +17,7 @@ enum CaptionEffect: String, Codable, CaseIterable, Identifiable {
 }
 
 enum CameraTheme: String, Codable, CaseIterable, Identifiable {
+    case skyBlue = "Xanh Pastel"
     case gold = "Locket Gold"
     case pink = "Hồng Pastel"
     case cyber = "Tím Neon"
@@ -27,6 +28,7 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
 
     var accentHex: String {
         switch self {
+        case .skyBlue: return "#7CC4FA"
         case .gold: return "#FFB800"
         case .pink: return "#F687B3"
         case .cyber: return "#A855F7"

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -30,6 +30,7 @@ final class SharedStore {
     private let authTokenKey = "locketo_auth_access_token"
     private let authUserIDKey = "locketo_auth_user_id"
     private let authEmailKey = "locketo_auth_email"
+    private let authUsernameKey = "locketo_auth_username"
 
     init() {
         imageCache.countLimit = 30
@@ -115,6 +116,11 @@ final class SharedStore {
         set { userDefaults.set(newValue, forKey: authEmailKey) }
     }
 
+    var authUsername: String {
+        get { userDefaults.string(forKey: authUsernameKey) ?? "" }
+        set { userDefaults.set(newValue.lowercased(), forKey: authUsernameKey) }
+    }
+
     // MARK: - Profile & Gold Settings
     var displayName: String {
         get { userDefaults.string(forKey: displayNameKey) ?? AppSignature.authorName }
@@ -156,7 +162,7 @@ final class SharedStore {
                let theme = CameraTheme(rawValue: raw) {
                 return theme
             }
-            return .gold
+            return .skyBlue
         }
         set { userDefaults.set(newValue.rawValue, forKey: cameraThemeKey) }
     }

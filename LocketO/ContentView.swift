@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -13,23 +13,23 @@ struct ContentView: View {
     @StateObject private var cloud = CloudSyncManager()
     @State private var posts: [LocketPost] = SharedStore.shared.loadPosts()
 
-    // 2D Swipe Navigation State:
-    // Tab 0 = Bạn bè (trái) | Tab 1 = Camera & Bảng tin dọc (giữa) | Tab 2 = Lưới ảnh (phải)
+    // Horizontal Tabs matching the 3-icon Floating Bottom Dock in screenshot:
+    // Tab 0 = Lưới ảnh (trái) | Tab 1 = Camera & Bảng tin dọc (giữa) | Tab 2 = Bạn bè & Tài khoản (phải)
     @State private var selectedTab: Int = 1
     @State private var activePageID: String? = "camera"
 
     @State private var selectedFriendFilterID: String? = nil
     @State private var selectedRecipientIDs: Set<String> = []
 
-    // Gold Theme State
+    // Theme State (Default SkyBlue matching screenshot!)
     @State private var accentColor: Color = Color(hex: SharedStore.shared.cameraTheme.accentHex)
     @State private var isGoldBadge: Bool = SharedStore.shared.isGoldBadgeEnabled
 
-    // Unified Shutter Gesture State (Zero lag tap vs hold!)
+    // Unified Shutter Gesture State
     @State private var isShutterPressed: Bool = false
     @State private var holdVideoWorkItem: DispatchWorkItem?
 
-    // Capture & Video State
+    // Capture & Video Editor State (Presented as an OVERLAY so TabView & Camera are NEVER destroyed!)
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var rawCapturedImage: UIImage?
     @State private var previewImage: UIImage?
@@ -70,46 +70,54 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            // Soft dark slate background inspired by the screenshot
+            LinearGradient(
+                colors: [Color(hex: "#384349"), Color(hex: "#2B343B"), Color(hex: "#1E252A")],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
+            // ALWAYS KEEP TabView MOUNTED! (Fixes 3-second freeze when pressing X!)
+            TabView(selection: $selectedTab) {
+                HistoryView(
+                    posts: $posts,
+                    accentColor: accentColor,
+                    onBackToCamera: {
+                        withAnimation(.easeOut(duration: 0.2)) { selectedTab = 1 }
+                    },
+                    onSelectPost: { postID in
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            selectedTab = 1
+                            activePageID = postID.uuidString
+                        }
+                    }
+                )
+                .tag(0)
+
+                verticalCameraAndFeedTab
+                    .tag(1)
+
+                FriendsView(
+                    cloud: cloud,
+                    accentColor: accentColor,
+                    onBackToCamera: {
+                        withAnimation(.easeOut(duration: 0.2)) { selectedTab = 1 }
+                    },
+                    onToast: { msg in
+                        showToast(msg)
+                        posts = SharedStore.shared.loadPosts()
+                    }
+                )
+                .tag(2)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea()
+
+            // INSTANT OVERLAY EDITOR (Zero view-tree rebuild when pressing X!)
             if isEditingCapture {
-                captureEditorView
-                    .transition(.opacity)
-            } else {
-                TabView(selection: $selectedTab) {
-                    FriendsView(
-                        cloud: cloud,
-                        accentColor: accentColor,
-                        onBackToCamera: {
-                            withAnimation(.spring()) { selectedTab = 1 }
-                        },
-                        onToast: { msg in
-                            showToast(msg)
-                            posts = SharedStore.shared.loadPosts()
-                        }
-                    )
-                    .tag(0)
-
-                    verticalCameraAndFeedTab
-                        .tag(1)
-
-                    HistoryView(
-                        posts: $posts,
-                        accentColor: accentColor,
-                        onBackToCamera: {
-                            withAnimation(.spring()) { selectedTab = 1 }
-                        },
-                        onSelectPost: { postID in
-                            withAnimation(.spring()) {
-                                selectedTab = 1
-                                activePageID = postID.uuidString
-                            }
-                        }
-                    )
-                    .tag(2)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .ignoresSafeArea()
+                captureEditorOverlay
+                    .zIndex(10)
             }
 
             if let toast = toastMessage {
@@ -124,6 +132,7 @@ struct ContentView: View {
                         .padding(.top, 56)
                     Spacer()
                 }
+                .zIndex(20)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -146,11 +155,13 @@ struct ContentView: View {
         }
         .onChange(of: selectedPhotoItem) { _, newItem in
             guard let newItem else { return }
-            Task {
+            Task.detached(priority: .userInitiated) {
                 if let data = try? await newItem.loadTransferable(type: Data.self),
                    let img = UIImage(data: data) {
+                    let squared = img.fixedOrientation().croppedToSquare()
                     await MainActor.run {
-                        handleCapturedShot(img.fixedOrientation().croppedToSquare())
+                        handleCapturedShot(squared)
+                        selectedPhotoItem = nil
                     }
                 }
             }
@@ -207,7 +218,7 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
-    // MARK: - PAGE 0: LIVE CAMERA SCREEN (Clean, no redundant Video tab!)
+    // MARK: - PAGE 0: EXACT SCREENSHOT CAMERA LAYOUT
     private var cameraPage: some View {
         VStack(spacing: 14) {
             topBar
@@ -224,11 +235,544 @@ struct ContentView: View {
 
             cameraBottomControls
 
-            swipeUpHistoryHint
+            historyPillRow
+
+            floatingBottomDock
         }
         .padding(.horizontal, 16)
         .padding(.top, 52)
-        .padding(.bottom, 26)
+        .padding(.bottom, 22)
+    }
+
+    // MARK: - TOP BAR (Left: Megaphone Settings | Center: Friends Pill | Right: Avatar Account)
+    private var topBar: some View {
+        HStack {
+            // Megaphone icon (top-left) -> Settings
+            Button {
+                showSettingsSheet = true
+            } label: {
+                Image(systemName: "megaphone.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.black.opacity(0.28))
+                    .clipShape(Circle())
+            }
+
+            Spacer()
+
+            // Center Pill: "👥 X người bạn" -> Friends Tab
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "person.2.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(cloud.friends.isEmpty ? "Thêm bạn bè" : "\(cloud.friends.count) người bạn")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 11)
+                .background(Color.black.opacity(0.28))
+                .clipShape(Capsule())
+            }
+
+            Spacer()
+
+            // Top-right Avatar -> Account / Profile (Tab 2)
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(Color.black.opacity(0.35))
+                        .frame(width: 44, height: 44)
+                    Text(String(SharedStore.shared.displayName.prefix(1)).uppercased())
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                }
+                .overlay(
+                    Circle()
+                        .stroke(cloud.isSignedIn ? accentColor : Color.white.opacity(0.35), lineWidth: 2)
+                )
+            }
+        }
+    }
+
+    // MARK: - LIVE CAMERA VIEWFINDER (4 Corners EXACTLY like screenshot!)
+    // Top-Left: Mic | Top-Right: 1x Zoom | Bottom-Left: Flash | Bottom-Right: Sparkles Filter
+    private var liveCameraViewfinder: some View {
+        GeometryReader { geo in
+            let side = geo.size.width
+            ZStack {
+                if camera.isAuthorized {
+                    CameraPreviewView(session: camera.session)
+                        .frame(width: side, height: side)
+                        .onTapGesture(count: 2) {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            camera.flipCamera()
+                        }
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { value in
+                                    camera.setZoom(baseZoomFactor * value)
+                                }
+                                .onEnded { _ in
+                                    baseZoomFactor = camera.zoomFactor
+                                }
+                        )
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 36))
+                            .foregroundColor(.gray)
+                        Text(camera.errorMessage ?? "Đang khởi động camera...")
+                            .font(.system(size: 14, design: .rounded))
+                            .foregroundColor(.gray)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
+                    .frame(width: side, height: side)
+                    .background(Color(hex: "#161618"))
+                }
+
+                VStack {
+                    // TOP ROW: Top-Left = Mic | Center = Recording Timer | Top-Right = 1x Zoom
+                    HStack {
+                        Button {
+                            camera.isMicEnabled.toggle()
+                            showToast(camera.isMicEnabled ? "Mic quay video: Bật 🎙️" : "Mic quay video: Tắt 🔇")
+                        } label: {
+                            Image(systemName: camera.isMicEnabled ? "mic.fill" : "mic.slash.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(camera.isMicEnabled ? .white : .white.opacity(0.75))
+                                .frame(width: 38, height: 38)
+                                .background(Color.black.opacity(0.38))
+                                .clipShape(Circle())
+                        }
+
+                        Spacer()
+
+                        if camera.isRecordingVideo {
+                            HStack(spacing: 6) {
+                                Circle().fill(Color.red).frame(width: 8, height: 8)
+                                Text(String(format: "00:%02d", Int(camera.recordingSeconds)))
+                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.black.opacity(0.65))
+                            .clipShape(Capsule())
+                        } else if selectedFilter != .original || ptbLayout != .single || ptbTheme != .none {
+                            Text(ptbLayout != .single ? "PTB \(ptbLayout.rawValue)" : selectedFilter.rawValue)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(accentColor)
+                                .clipShape(Capsule())
+                        }
+
+                        Spacer()
+
+                        Button {
+                            camera.cycleZoom()
+                            baseZoomFactor = camera.zoomFactor
+                        } label: {
+                            Text(String(format: "%.0f×", camera.zoomFactor))
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                                .frame(width: 38, height: 38)
+                                .background(Color.black.opacity(0.38))
+                                .clipShape(Circle())
+                        }
+                    }
+                    .padding(16)
+
+                    Spacer()
+
+                    // BOTTOM ROW: Bottom-Left = Flash | Bottom-Right = Sparkles (Filter & PTB)
+                    HStack {
+                        Button {
+                            camera.isFlashOn.toggle()
+                        } label: {
+                            Image(systemName: camera.isFlashOn ? "bolt.fill" : "bolt.slash.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(camera.isFlashOn ? accentColor : .white)
+                                .frame(width: 38, height: 38)
+                                .background(Color.black.opacity(0.38))
+                                .clipShape(Circle())
+                        }
+
+                        Spacer()
+
+                        Button {
+                            showFilterPTBSheet = true
+                        } label: {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor((selectedFilter != .original || ptbLayout != .single) ? accentColor : .white)
+                                .frame(width: 38, height: 38)
+                                .background(Color.black.opacity(0.38))
+                                .clipShape(Circle())
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 48, style: .continuous)
+                    .stroke(camera.isRecordingVideo ? Color.red : Color.white.opacity(0.12), lineWidth: camera.isRecordingVideo ? 3 : 1)
+            )
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    // MARK: - SHUTTER ROW (Gallery | White Shutter with Accent Ring | Flip Camera)
+    private var cameraBottomControls: some View {
+        HStack {
+            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                Image(systemName: "photo.stack")
+                    .font(.system(size: 25, weight: .medium))
+                    .foregroundColor(.white)
+                    .frame(width: 56, height: 56)
+            }
+            .disabled(camera.isRecordingVideo)
+
+            Spacer()
+
+            ZStack {
+                Circle()
+                    .stroke(camera.isRecordingVideo ? Color.red.opacity(0.35) : accentColor, lineWidth: 4.5)
+                    .frame(width: 86, height: 86)
+
+                if camera.isRecordingVideo {
+                    Circle()
+                        .trim(from: 0, to: CGFloat(camera.recordingSeconds / camera.maxVideoDuration))
+                        .stroke(Color.red, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 86, height: 86)
+                }
+
+                Circle()
+                    .fill(camera.isRecordingVideo ? Color.red : Color.white)
+                    .frame(width: camera.isRecordingVideo ? 52 : 70, height: camera.isRecordingVideo ? 52 : 70)
+                    .scaleEffect(isShutterPressed && !camera.isRecordingVideo ? 0.90 : 1.0)
+                    .animation(.easeOut(duration: 0.1), value: isShutterPressed)
+            }
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isShutterPressed else { return }
+                        isShutterPressed = true
+
+                        if ptbLayout == .single {
+                            let work = DispatchWorkItem {
+                                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                                camera.startRecordingVideo()
+                            }
+                            holdVideoWorkItem = work
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+                        }
+                    }
+                    .onEnded { _ in
+                        isShutterPressed = false
+                        holdVideoWorkItem?.cancel()
+                        holdVideoWorkItem = nil
+
+                        if camera.isRecordingVideo {
+                            camera.stopRecordingVideo()
+                        } else {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            camera.capturePhoto()
+                        }
+                    }
+            )
+
+            Spacer()
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                camera.flipCamera()
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 25, weight: .medium))
+                    .foregroundColor(.white)
+                    .frame(width: 56, height: 56)
+            }
+            .disabled(camera.isRecordingVideo)
+        }
+        .padding(.horizontal, 18)
+    }
+
+    // MARK: - HISTORY PILL ROW ("[9] Lịch sử ⌄" matching screenshot!)
+    private var historyPillRow: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.22)) {
+                activePageID = filteredPosts.first?.id.uuidString ?? "empty_feed"
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if !posts.isEmpty {
+                    Text("\(posts.count)")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .foregroundColor(.black)
+                        .frame(minWidth: 26, minHeight: 26)
+                        .background(accentColor)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                Text("Lịch sử")
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white.opacity(0.75))
+            }
+        }
+    }
+
+    // MARK: - FLOATING BOTTOM DOCK (3 icons matching screenshot: Grid | Home | Friends/Messages)
+    private var floatingBottomDock: some View {
+        HStack(spacing: 22) {
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 0 }
+            } label: {
+                Image(systemName: "square.grid.3x3.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(selectedTab == 0 ? .white : .white.opacity(0.6))
+                    .frame(width: 44, height: 40)
+            }
+
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    selectedTab = 1
+                    activePageID = "camera"
+                }
+            } label: {
+                Image(systemName: "house.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 52, height: 42)
+                    .background(Color.white.opacity(0.18))
+                    .clipShape(Capsule())
+            }
+
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "message.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(selectedTab == 2 ? .white : .white.opacity(0.6))
+                        .frame(width: 44, height: 40)
+                    if !cloud.incomingRequests.isEmpty {
+                        Text("\(cloud.incomingRequests.count)")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundColor(.black)
+                            .frame(width: 18, height: 18)
+                            .background(accentColor)
+                            .clipShape(Circle())
+                            .offset(x: 2, y: 0)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.black.opacity(0.28))
+        .clipShape(Capsule())
+    }
+
+    // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Pressing X responds in 0ms!)
+    private var captureEditorOverlay: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                HStack {
+                    Text(previewVideoURL != nil ? "Xem lại Video" : "Gửi đến...")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    if previewVideoURL != nil {
+                        Text(String(format: "%.1fs", previewVideoDuration))
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(accentColor)
+                            .clipShape(Capsule())
+                    }
+                }
+                .padding(.top, 52)
+
+                Spacer(minLength: 2)
+
+                GeometryReader { geo in
+                    let side = geo.size.width
+                    ZStack {
+                        if let vidURL = previewVideoURL {
+                            VideoLoopPlayerView(url: vidURL, isMuted: isVideoMuted, isPlaying: true)
+                                .frame(width: side, height: side)
+                                .clipped()
+
+                            VStack {
+                                HStack {
+                                    Button {
+                                        isVideoMuted.toggle()
+                                    } label: {
+                                        Image(systemName: isVideoMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                            .font(.system(size: 16, weight: .bold))
+                                            .foregroundColor(isVideoMuted ? .white : .black)
+                                            .frame(width: 40, height: 40)
+                                            .background(isVideoMuted ? Color.black.opacity(0.6) : accentColor)
+                                            .clipShape(Circle())
+                                    }
+                                    .padding(16)
+                                    Spacer()
+                                }
+                                Spacer()
+                            }
+                        } else if let image = previewImage {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: side, height: side)
+                                .clipped()
+                                .gesture(
+                                    DragGesture(minimumDistance: 30)
+                                        .onEnded { value in
+                                            if abs(value.translation.width) > abs(value.translation.height) {
+                                                cycleFilterAsync(forward: value.translation.width < 0)
+                                            }
+                                        }
+                                )
+                        }
+
+                        if !selectedSticker.emoji.isEmpty {
+                            VStack {
+                                HStack {
+                                    Spacer()
+                                    Text(selectedSticker.emoji).font(.system(size: 46)).padding(18)
+                                }
+                                Spacer()
+                            }
+                        }
+
+                        if previewVideoURL == nil, let recURL = audio.recordedURL, !audio.isRecording {
+                            VStack {
+                                HStack {
+                                    Button {
+                                        audio.play(url: recURL)
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: audio.isPlaying ? "speaker.wave.3.fill" : "play.fill")
+                                            Text(String(format: "%.0fs", max(1, audio.recordedDuration)))
+                                        }
+                                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                                        .foregroundColor(.black)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(accentColor)
+                                        .clipShape(Capsule())
+                                    }
+                                    .padding(16)
+                                    Spacer()
+                                }
+                                Spacer()
+                            }
+                        }
+
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 6) {
+                                if audio.recordedURL != nil {
+                                    Image(systemName: "waveform")
+                                        .foregroundColor(Color(hex: selectedStyle.textHexColor))
+                                }
+                                if !selectedStyle.emoji.isEmpty {
+                                    Text(selectedStyle.emoji).font(.system(size: 16))
+                                }
+                                TextField("Thêm tin nhắn...", text: $captionText)
+                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .foregroundColor(Color(hex: selectedStyle.textHexColor))
+                                    .multilineTextAlignment(.center)
+                                    .submitLabel(.done)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(
+                                LinearGradient(
+                                    colors: selectedStyle.bgHexColors.map { Color(hex: $0) },
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .clipShape(Capsule())
+                            .padding(.horizontal, 22)
+                            .padding(.bottom, 16)
+                        }
+                    }
+                    .frame(width: side, height: side)
+                    .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
+                }
+                .aspectRatio(1, contentMode: .fit)
+
+                editingQuickBar
+                recipientPickerBar
+
+                Spacer(minLength: 2)
+
+                HStack {
+                    // INSTANT X BUTTON (0ms response!)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        resetEditorInstantly()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 58, height: 58)
+                            .background(Color.white.opacity(0.15))
+                            .clipShape(Circle())
+                    }
+
+                    Spacer()
+
+                    Button {
+                        postCurrentCapture()
+                    } label: {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundColor(.black)
+                            .frame(width: 78, height: 78)
+                            .background(accentColor)
+                            .clipShape(Circle())
+                    }
+
+                    Spacer()
+
+                    Button {
+                        saveCurrentCaptureToPhotos()
+                    } label: {
+                        Image(systemName: "arrow.down.to.line")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 58, height: 58)
+                            .background(Color.white.opacity(0.15))
+                            .clipShape(Circle())
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 28)
+            }
+            .padding(.horizontal, 16)
+        }
     }
 
     // MARK: - EMPTY FEED PAGE
@@ -236,13 +780,13 @@ struct ContentView: View {
         VStack(spacing: 16) {
             HStack {
                 Button {
-                    withAnimation(.spring()) { activePageID = "camera" }
+                    withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
                 } label: {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: 42, height: 42)
-                        .background(Color.white.opacity(0.14))
+                        .background(Color.black.opacity(0.3))
                         .clipShape(Circle())
                 }
                 Spacer()
@@ -262,14 +806,14 @@ struct ContentView: View {
             Text("Chưa có ảnh hay video nào")
                 .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
-            Text("Vuốt xuống để quay lại Camera — chạm để chụp ảnh hoặc nhấn giữ nút tròn để quay video!")
+            Text("Vuốt xuống để về Camera — chạm chụp ảnh hoặc nhấn giữ nút tròn để quay video!")
                 .font(.system(size: 14, design: .rounded))
-                .foregroundColor(.gray)
+                .foregroundColor(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
             Button {
-                withAnimation(.spring()) { activePageID = "camera" }
+                withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
             } label: {
                 Text("Về Camera")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
@@ -279,217 +823,27 @@ struct ContentView: View {
                     .background(accentColor)
                     .clipShape(Capsule())
             }
-            .padding(.top, 6)
 
             Spacer()
         }
         .padding(.horizontal, 16)
     }
 
-    // MARK: - FULL-SCREEN CAPTURE EDITOR
-    private var captureEditorView: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text(previewVideoURL != nil ? "Xem lại Video" : "Gửi đến...")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                Spacer()
-                if previewVideoURL != nil {
-                    Text(String(format: "%.1fs", previewVideoDuration))
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(accentColor)
-                        .clipShape(Capsule())
-                }
-            }
-            .padding(.top, 52)
-
-            Spacer(minLength: 2)
-
-            GeometryReader { geo in
-                let side = geo.size.width
-                ZStack {
-                    if let vidURL = previewVideoURL {
-                        VideoLoopPlayerView(url: vidURL, isMuted: isVideoMuted, isPlaying: true)
-                            .frame(width: side, height: side)
-                            .clipped()
-
-                        VStack {
-                            HStack {
-                                Button {
-                                    isVideoMuted.toggle()
-                                    showToast(isVideoMuted ? "Đã tắt tiếng Video 🔇" : "Đã bật tiếng Video 🔊")
-                                } label: {
-                                    Image(systemName: isVideoMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundColor(isVideoMuted ? .white : .black)
-                                        .frame(width: 40, height: 40)
-                                        .background(isVideoMuted ? Color.black.opacity(0.6) : accentColor)
-                                        .clipShape(Circle())
-                                }
-                                .padding(16)
-                                Spacer()
-                            }
-                            Spacer()
-                        }
-                    } else if let image = previewImage {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: side, height: side)
-                            .clipped()
-                            .gesture(
-                                DragGesture(minimumDistance: 30)
-                                    .onEnded { value in
-                                        if abs(value.translation.width) > abs(value.translation.height) {
-                                            cycleFilter(forward: value.translation.width < 0)
-                                        }
-                                    }
-                            )
-                    }
-
-                    if !selectedSticker.emoji.isEmpty {
-                        VStack {
-                            HStack {
-                                Spacer()
-                                Text(selectedSticker.emoji)
-                                    .font(.system(size: 46))
-                                    .padding(18)
-                            }
-                            Spacer()
-                        }
-                    }
-
-                    if previewVideoURL == nil, let recURL = audio.recordedURL, !audio.isRecording {
-                        VStack {
-                            HStack {
-                                Button {
-                                    audio.play(url: recURL)
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: audio.isPlaying ? "speaker.wave.3.fill" : "play.fill")
-                                        Text(String(format: "%.0fs", max(1, audio.recordedDuration)))
-                                    }
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                                    .foregroundColor(.black)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(accentColor)
-                                    .clipShape(Capsule())
-                                }
-                                .padding(16)
-                                Spacer()
-                            }
-                            Spacer()
-                        }
-                    }
-
-                    VStack {
-                        Spacer()
-                        HStack(spacing: 6) {
-                            if audio.recordedURL != nil {
-                                Image(systemName: "waveform")
-                                    .foregroundColor(Color(hex: selectedStyle.textHexColor))
-                            }
-                            if !selectedStyle.emoji.isEmpty {
-                                Text(selectedStyle.emoji)
-                                    .font(.system(size: 16))
-                            }
-                            TextField("Thêm tin nhắn...", text: $captionText)
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                .foregroundColor(Color(hex: selectedStyle.textHexColor))
-                                .multilineTextAlignment(.center)
-                                .submitLabel(.done)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(
-                            LinearGradient(
-                                colors: selectedStyle.bgHexColors.map { Color(hex: $0) },
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .clipShape(Capsule())
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, 16)
-                    }
-                }
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 46, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 46, style: .continuous)
-                        .stroke(Color.white.opacity(0.16), lineWidth: 1.5)
-                )
-            }
-            .aspectRatio(1, contentMode: .fit)
-
-            editingQuickBar
-            recipientPickerBar
-
-            Spacer(minLength: 2)
-
-            HStack {
-                Button {
-                    resetEditor()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 56, height: 56)
-                        .background(Color.white.opacity(0.14))
-                        .clipShape(Circle())
-                }
-
-                Spacer()
-
-                Button {
-                    postCurrentCapture()
-                } label: {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(.black)
-                        .frame(width: 78, height: 78)
-                        .background(accentColor)
-                        .clipShape(Circle())
-                }
-
-                Spacer()
-
-                Button {
-                    saveCurrentCaptureToPhotos()
-                } label: {
-                    Image(systemName: "arrow.down.to.line")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 56, height: 56)
-                        .background(Color.white.opacity(0.14))
-                        .clipShape(Circle())
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 28)
-        }
-        .padding(.horizontal, 16)
-    }
-
-    // MARK: - PAGE 1..N: FULL-SCREEN FEED POST (Static shortTimeAgo, zero lag!)
+    // MARK: - FEED POST PAGE (Static phút/giờ/ngày + Video Speaker)
     @ViewBuilder
     private func feedPostPage(_ post: LocketPost) -> some View {
-        let isThisPageVisible = (selectedTab == 1 && activePageID == post.id.uuidString)
+        let isThisPageVisible = (selectedTab == 1 && activePageID == post.id.uuidString && !isEditingCapture)
 
         VStack(spacing: 14) {
             HStack {
                 Button {
-                    withAnimation(.spring()) { activePageID = "camera" }
+                    withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
                 } label: {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: 42, height: 42)
-                        .background(Color.white.opacity(0.14))
+                        .background(Color.black.opacity(0.3))
                         .clipShape(Circle())
                 }
 
@@ -512,20 +866,20 @@ struct ContentView: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(Color.white.opacity(0.14))
+                    .background(Color.black.opacity(0.3))
                     .clipShape(Capsule())
                 }
 
                 Spacer()
 
                 Button {
-                    withAnimation(.spring()) { selectedTab = 2 }
+                    withAnimation(.easeOut(duration: 0.2)) { selectedTab = 0 }
                 } label: {
                     Image(systemName: "square.grid.2x2.fill")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(width: 42, height: 42)
-                        .background(Color.white.opacity(0.14))
+                        .background(Color.black.opacity(0.3))
                         .clipShape(Circle())
                 }
             }
@@ -571,17 +925,14 @@ struct ContentView: View {
                             .frame(width: side, height: side)
                             .clipped()
                     } else {
-                        Color(hex: "#1C1C1E")
-                            .frame(width: side, height: side)
+                        Color(hex: "#1C1C1E").frame(width: side, height: side)
                     }
 
                     if let sticker = post.stickerEmoji, !sticker.isEmpty {
                         VStack {
                             HStack {
                                 Spacer()
-                                Text(sticker)
-                                    .font(.system(size: 44))
-                                    .padding(18)
+                                Text(sticker).font(.system(size: 44)).padding(18)
                             }
                             Spacer()
                         }
@@ -616,20 +967,18 @@ struct ContentView: View {
                     }
                 }
                 .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 46, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
             }
             .aspectRatio(1, contentMode: .fit)
 
-            // Static phút / giờ / ngày — NO ticking seconds!
             HStack(spacing: 8) {
                 Text(post.authorName)
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                Text("•")
-                    .foregroundColor(.gray)
+                Text("•").foregroundColor(.white.opacity(0.6))
                 Text(post.createdAt.shortTimeAgo())
                     .font(.system(size: 14, design: .rounded))
-                    .foregroundColor(.gray)
+                    .foregroundColor(.white.opacity(0.7))
             }
 
             HStack(spacing: 10) {
@@ -653,7 +1002,7 @@ struct ContentView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color.white.opacity(count > 0 ? 0.24 : 0.12))
+                        .background(Color.black.opacity(count > 0 ? 0.45 : 0.25))
                         .clipShape(Capsule())
                     }
                 }
@@ -663,20 +1012,20 @@ struct ContentView: View {
 
             HStack {
                 Button {
-                    withAnimation(.spring()) { selectedTab = 2 }
+                    withAnimation(.easeOut(duration: 0.2)) { selectedTab = 0 }
                 } label: {
                     Image(systemName: "square.grid.3x3.fill")
                         .font(.system(size: 20))
                         .foregroundColor(.white)
                         .frame(width: 48, height: 48)
-                        .background(Color.white.opacity(0.14))
+                        .background(Color.black.opacity(0.3))
                         .clipShape(Circle())
                 }
 
                 Spacer()
 
                 Button {
-                    withAnimation(.spring()) { activePageID = "camera" }
+                    withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
                 } label: {
                     ZStack {
                         Circle()
@@ -715,9 +1064,7 @@ struct ContentView: View {
                     Button(role: .destructive) {
                         SharedStore.shared.deletePost(post)
                         posts = SharedStore.shared.loadPosts()
-                        if posts.isEmpty {
-                            activePageID = "camera"
-                        }
+                        if posts.isEmpty { activePageID = "camera" }
                     } label: {
                         Label("Xóa bài này", systemImage: "trash")
                     }
@@ -726,7 +1073,7 @@ struct ContentView: View {
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: 48, height: 48)
-                        .background(Color.white.opacity(0.14))
+                        .background(Color.black.opacity(0.3))
                         .clipShape(Circle())
                 }
             }
@@ -742,327 +1089,6 @@ struct ContentView: View {
             return "\(f.avatarEmoji) \(f.displayName)"
         }
         return "Tất cả bạn bè"
-    }
-
-    // MARK: - Top Bar
-    private var topBar: some View {
-        HStack {
-            Button {
-                showSettingsSheet = true
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(Color.white.opacity(0.14))
-                        .frame(width: 42, height: 42)
-                    Text(String(SharedStore.shared.displayName.prefix(1)).uppercased())
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                }
-                .overlay(
-                    Circle()
-                        .stroke(isGoldBadge ? accentColor : Color.clear, lineWidth: 2)
-                )
-            }
-
-            Spacer()
-
-            Button {
-                withAnimation(.spring()) { selectedTab = 0 }
-            } label: {
-                HStack(spacing: 6) {
-                    if isGoldBadge {
-                        Image(systemName: "crown.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(accentColor)
-                    } else {
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 13))
-                    }
-                    Text(cloud.friends.isEmpty ? "Bạn bè" : "\(cloud.friends.count) Bạn bè")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                    if !cloud.incomingRequests.isEmpty {
-                        Text("\(cloud.incomingRequests.count)")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.red)
-                            .clipShape(Capsule())
-                    }
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color.white.opacity(0.14))
-                .clipShape(Capsule())
-            }
-
-            Spacer()
-
-            Button {
-                withAnimation(.spring()) { selectedTab = 2 }
-            } label: {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 42, height: 42)
-                        .background(Color.white.opacity(0.14))
-                        .clipShape(Circle())
-                    if !posts.isEmpty {
-                        Text("\(posts.count)")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(accentColor)
-                            .clipShape(Capsule())
-                            .offset(x: 4, y: -4)
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Live Camera Viewfinder
-    private var liveCameraViewfinder: some View {
-        GeometryReader { geo in
-            let side = geo.size.width
-            ZStack {
-                if camera.isAuthorized {
-                    CameraPreviewView(session: camera.session)
-                        .frame(width: side, height: side)
-                        .onTapGesture(count: 2) {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            camera.flipCamera()
-                        }
-                        .gesture(
-                            MagnificationGesture()
-                                .onChanged { value in
-                                    camera.setZoom(baseZoomFactor * value)
-                                }
-                                .onEnded { _ in
-                                    baseZoomFactor = camera.zoomFactor
-                                }
-                        )
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: "camera.fill")
-                            .font(.system(size: 36))
-                            .foregroundColor(.gray)
-                        Text(camera.errorMessage ?? "Đang khởi động camera...")
-                            .font(.system(size: 14, design: .rounded))
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal)
-                    }
-                    .frame(width: side, height: side)
-                    .background(Color(hex: "#161618"))
-                }
-
-                VStack {
-                    HStack(alignment: .top) {
-                        VStack(spacing: 10) {
-                            Button {
-                                camera.isFlashOn.toggle()
-                            } label: {
-                                Image(systemName: camera.isFlashOn ? "bolt.fill" : "bolt.slash.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundColor(camera.isFlashOn ? accentColor : .white)
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.black.opacity(0.48))
-                                    .clipShape(Circle())
-                            }
-
-                            Button {
-                                camera.isMicEnabled.toggle()
-                                showToast(camera.isMicEnabled ? "Mic quay video: Bật 🎙️" : "Mic quay video: Tắt 🔇")
-                            } label: {
-                                Image(systemName: camera.isMicEnabled ? "mic.fill" : "mic.slash.fill")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(camera.isMicEnabled ? .white : .red)
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.black.opacity(0.48))
-                                    .clipShape(Circle())
-                            }
-                        }
-
-                        Spacer()
-
-                        // Only shows timer when ACTUALLY recording video (> 0.28s hold)!
-                        if camera.isRecordingVideo {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Color.red)
-                                    .frame(width: 8, height: 8)
-                                Text(String(format: "00:%02d", Int(camera.recordingSeconds)))
-                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                    .foregroundColor(.white)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.black.opacity(0.65))
-                            .clipShape(Capsule())
-                        } else if selectedFilter != .original || ptbLayout != .single || ptbTheme != .none {
-                            Text(ptbLayout != .single ? "PTB \(ptbLayout.rawValue)" : selectedFilter.rawValue)
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(.black)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(accentColor)
-                                .clipShape(Capsule())
-                        }
-                    }
-                    .padding(16)
-
-                    Spacer()
-
-                    HStack {
-                        Color.clear.frame(width: 36, height: 36)
-
-                        Spacer()
-
-                        Button {
-                            camera.cycleZoom()
-                            baseZoomFactor = camera.zoomFactor
-                        } label: {
-                            Text(String(format: "%.1fx", camera.zoomFactor))
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.black.opacity(0.55))
-                                .clipShape(Capsule())
-                        }
-
-                        Spacer()
-
-                        Button {
-                            showFilterPTBSheet = true
-                        } label: {
-                            Image(systemName: "face.smiling.inverse")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor((selectedFilter != .original || ptbLayout != .single) ? accentColor : .white)
-                                .frame(width: 36, height: 36)
-                                .background(Color.black.opacity(0.55))
-                                .clipShape(Circle())
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
-                }
-            }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 46, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 46, style: .continuous)
-                    .stroke(camera.isRecordingVideo ? Color.red : Color.white.opacity(0.14), lineWidth: camera.isRecordingVideo ? 3 : 1.5)
-            )
-        }
-        .aspectRatio(1, contentMode: .fit)
-    }
-
-    // MARK: - Unified Shutter Controls (Clean Tap = Instant Photo | Hold >0.28s = Smooth Video!)
-    private var cameraBottomControls: some View {
-        HStack {
-            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                Image(systemName: "photo.on.rectangle.angled")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 56, height: 56)
-                    .background(Color.white.opacity(0.14))
-                    .clipShape(Circle())
-            }
-            .disabled(camera.isRecordingVideo)
-
-            Spacer()
-
-            ZStack {
-                Circle()
-                    .stroke(camera.isRecordingVideo ? Color.red.opacity(0.35) : accentColor, lineWidth: 5)
-                    .frame(width: 86, height: 86)
-
-                if camera.isRecordingVideo {
-                    Circle()
-                        .trim(from: 0, to: CGFloat(camera.recordingSeconds / camera.maxVideoDuration))
-                        .stroke(Color.red, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 86, height: 86)
-                }
-
-                Circle()
-                    .fill(camera.isRecordingVideo ? Color.red : Color.white)
-                    .frame(width: camera.isRecordingVideo ? 52 : 68, height: camera.isRecordingVideo ? 52 : 68)
-                    .scaleEffect(isShutterPressed && !camera.isRecordingVideo ? 0.90 : 1.0)
-                    .animation(.easeOut(duration: 0.12), value: isShutterPressed)
-                    .animation(.easeOut(duration: 0.15), value: camera.isRecordingVideo)
-            }
-            .contentShape(Circle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        guard !isShutterPressed else { return }
-                        isShutterPressed = true
-
-                        // Only allow hold-to-video when NOT in multi-shot Photobooth mode
-                        if ptbLayout == .single {
-                            let work = DispatchWorkItem {
-                                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                                camera.startRecordingVideo()
-                            }
-                            holdVideoWorkItem = work
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
-                        }
-                    }
-                    .onEnded { _ in
-                        isShutterPressed = false
-                        holdVideoWorkItem?.cancel()
-                        holdVideoWorkItem = nil
-
-                        if camera.isRecordingVideo {
-                            camera.stopRecordingVideo()
-                        } else {
-                            // Released before 0.28s -> Instant Photo, ZERO video pipeline overhead!
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            camera.capturePhoto()
-                        }
-                    }
-            )
-
-            Spacer()
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                camera.flipCamera()
-            } label: {
-                Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 56, height: 56)
-                    .background(Color.white.opacity(0.14))
-                    .clipShape(Circle())
-            }
-            .disabled(camera.isRecordingVideo)
-        }
-        .padding(.horizontal, 14)
-    }
-
-    private var swipeUpHistoryHint: some View {
-        Button {
-            withAnimation(.spring()) {
-                activePageID = filteredPosts.first?.id.uuidString ?? "empty_feed"
-            }
-        } label: {
-            VStack(spacing: 2) {
-                Text(filteredPosts.isEmpty ? "Vuốt lên xem bảng tin" : "Lịch sử (\(filteredPosts.count)) • Vuốt lên")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.85))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.white.opacity(0.6))
-            }
-            .padding(.top, 2)
-        }
     }
 
     private var recipientPickerBar: some View {
@@ -1083,11 +1109,8 @@ struct ContentView: View {
                 ForEach(cloud.friends) { friend in
                     let isSelected = selectedRecipientIDs.contains(friend.id)
                     Button {
-                        if isSelected {
-                            selectedRecipientIDs.remove(friend.id)
-                        } else {
-                            selectedRecipientIDs.insert(friend.id)
-                        }
+                        if isSelected { selectedRecipientIDs.remove(friend.id) }
+                        else { selectedRecipientIDs.insert(friend.id) }
                     } label: {
                         HStack(spacing: 4) {
                             Text(friend.avatarEmoji)
@@ -1157,7 +1180,7 @@ struct ContentView: View {
                     }
 
                     Button {
-                        withAnimation { showStickerBar.toggle() }
+                        withAnimation(.easeOut(duration: 0.15)) { showStickerBar.toggle() }
                     } label: {
                         Label("Nhãn dán", systemImage: "face.smiling")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -1219,7 +1242,7 @@ struct ContentView: View {
                                 Button {
                                     selectedFilter = filter
                                     if let raw = rawCapturedImage {
-                                        previewImage = FilterEngine.shared.apply(filter: filter, to: raw)
+                                        applyFilterAsync(filter: filter, to: raw)
                                     }
                                 } label: {
                                     VStack(spacing: 6) {
@@ -1354,38 +1377,61 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Helper Actions
-    private func cycleFilter(forward: Bool) {
+    // MARK: - Non-blocking Helper Actions
+    private func applyFilterAsync(filter: CameraFilterType, to raw: UIImage) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = FilterEngine.shared.apply(filter: filter, to: raw)
+            DispatchQueue.main.async {
+                self.previewImage = result
+            }
+        }
+    }
+
+    private func cycleFilterAsync(forward: Bool) {
         let all = CameraFilterType.allCases
         guard let idx = all.firstIndex(of: selectedFilter), let raw = rawCapturedImage else { return }
         let nextIdx = forward ? (idx + 1) % all.count : (idx - 1 + all.count) % all.count
-        selectedFilter = all[nextIdx]
-        previewImage = FilterEngine.shared.apply(filter: selectedFilter, to: raw)
+        let nextFilter = all[nextIdx]
+        selectedFilter = nextFilter
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        showToast("Màu: \(selectedFilter.rawValue)")
+        showToast("Màu: \(nextFilter.rawValue)")
+        applyFilterAsync(filter: nextFilter, to: raw)
     }
 
     private func handleCapturedShot(_ image: UIImage) {
-        let filtered = FilterEngine.shared.apply(filter: selectedFilter, to: image)
-        if ptbLayout == .single && ptbTheme == .none {
-            rawCapturedImage = image
-            previewImage = filtered
-            previewVideoURL = nil
-        } else {
-            ptbShots.append(filtered)
-            if ptbShots.count >= ptbLayout.shotCount {
-                let composed = FilterEngine.shared.composePhotobooth(
-                    shots: ptbShots,
-                    layout: ptbLayout,
-                    theme: ptbTheme
-                )
-                rawCapturedImage = composed
-                previewImage = composed
-                previewVideoURL = nil
-                ptbShots.removeAll()
-                showToast("Đã ghép xong Photobooth! 📸")
-            } else {
-                showToast("Đã chụp \(ptbShots.count)/\(ptbLayout.shotCount) ảnh")
+        let currentFilter = selectedFilter
+        let currentLayout = ptbLayout
+        let currentTheme = ptbTheme
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let filtered = FilterEngine.shared.apply(filter: currentFilter, to: image)
+            DispatchQueue.main.async {
+                if currentLayout == .single && currentTheme == .none {
+                    self.rawCapturedImage = image
+                    self.previewImage = filtered
+                    self.previewVideoURL = nil
+                } else {
+                    self.ptbShots.append(filtered)
+                    if self.ptbShots.count >= currentLayout.shotCount {
+                        let shotsCopy = self.ptbShots
+                        self.ptbShots.removeAll()
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let composed = FilterEngine.shared.composePhotobooth(
+                                shots: shotsCopy,
+                                layout: currentLayout,
+                                theme: currentTheme
+                            )
+                            DispatchQueue.main.async {
+                                self.rawCapturedImage = composed
+                                self.previewImage = composed
+                                self.previewVideoURL = nil
+                                self.showToast("Đã ghép xong Photobooth! 📸")
+                            }
+                        }
+                    } else {
+                        self.showToast("Đã chụp \(self.ptbShots.count)/\(currentLayout.shotCount) ảnh")
+                    }
+                }
             }
         }
     }
@@ -1403,26 +1449,44 @@ struct ContentView: View {
         audio.stopRecording()
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
 
+        let vidURL = previewVideoURL
+        let vidDur = previewVideoDuration
+        let cap = captionText
+        let style = selectedStyle
+        let audURL = audio.recordedURL
+        let audDur = audio.recordedDuration
+        let stick = selectedSticker.emoji
+        let filt = selectedFilter == .original ? nil : selectedFilter.rawValue
         let recipients = Array(selectedRecipientIDs)
-        if let added = SharedStore.shared.addPost(
-            image: img,
-            tempVideoURL: previewVideoURL,
-            videoDuration: previewVideoDuration,
-            caption: captionText,
-            style: selectedStyle,
-            tempAudioURL: audio.recordedURL,
-            voiceDuration: audio.recordedDuration,
-            stickerEmoji: selectedSticker.emoji,
-            filterName: selectedFilter == .original ? nil : selectedFilter.rawValue,
-            recipientIDs: recipients
-        ) {
-            posts = SharedStore.shared.loadPosts()
-            let imageCopy = img
-            if cloud.isCloudReady {
-                Task { await cloud.uploadPostToCloud(post: added, image: imageCopy) }
+
+        // Close editor IMMEDIATELY (0ms lag!), save to disk in background
+        resetEditorInstantly(keepTempFilesForSave: true)
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let added = SharedStore.shared.addPost(
+                image: img,
+                tempVideoURL: vidURL,
+                videoDuration: vidDur,
+                caption: cap,
+                style: style,
+                tempAudioURL: audURL,
+                voiceDuration: audDur,
+                stickerEmoji: stick,
+                filterName: filt,
+                recipientIDs: recipients
+            )
+            if let vidURL { try? FileManager.default.removeItem(at: vidURL) }
+            if let audURL { try? FileManager.default.removeItem(at: audURL) }
+
+            DispatchQueue.main.async {
+                self.posts = SharedStore.shared.loadPosts()
+                if let added {
+                    self.showToast(added.isVideo ? "Đã đăng Video! 🎬" : "Đã gửi lên Widget! 💛")
+                    if self.cloud.isCloudReady {
+                        Task { await self.cloud.uploadPostToCloud(post: added, image: img) }
+                    }
+                }
             }
-            resetEditor()
-            showToast(added.isVideo ? "Đã đăng Video lên Bảng tin & Widget! 🎬" : "Đã gửi lên Widget! 💛")
         }
     }
 
@@ -1436,30 +1500,37 @@ struct ContentView: View {
         }
     }
 
-    private func resetEditor() {
-        withAnimation {
-            if let vidURL = previewVideoURL {
-                try? FileManager.default.removeItem(at: vidURL)
-            }
-            rawCapturedImage = nil
-            previewImage = nil
-            previewVideoURL = nil
-            previewVideoDuration = 0
-            captionText = ""
-            selectedStyle = CaptionStyle.presets[0]
-            selectedSticker = StickerBadge.presets[0]
-            selectedRecipientIDs.removeAll()
-            showStickerBar = false
+    /// Instant non-blocking X button reset!
+    private func resetEditorInstantly(keepTempFilesForSave: Bool = false) {
+        let oldVidURL = previewVideoURL
+
+        // Clear UI state immediately (no heavy animation, no disk IO on main thread!)
+        rawCapturedImage = nil
+        previewImage = nil
+        previewVideoURL = nil
+        previewVideoDuration = 0
+        captionText = ""
+        selectedStyle = CaptionStyle.presets[0]
+        selectedSticker = StickerBadge.presets[0]
+        selectedRecipientIDs.removeAll()
+        showStickerBar = false
+
+        if !keepTempFilesForSave {
             audio.clearRecording()
+            if let oldVidURL {
+                DispatchQueue.global(qos: .utility).async {
+                    try? FileManager.default.removeItem(at: oldVidURL)
+                }
+            }
         }
     }
 
     private func showToast(_ text: String) {
-        withAnimation(.spring()) {
+        withAnimation(.easeOut(duration: 0.2)) {
             toastMessage = text
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-            withAnimation {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            withAnimation(.easeOut(duration: 0.2)) {
                 if toastMessage == text {
                     toastMessage = nil
                 }

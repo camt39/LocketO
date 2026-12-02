@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -11,12 +11,13 @@ import UIKit
 final class CloudSyncManager: ObservableObject {
     @Published var isSignedIn: Bool = false
     @Published var isLoading: Bool = false
-    @Published var statusMessage: String?
+    @Published var currentUsername: String = ""
     @Published var friends: [FriendProfile] = []
     @Published var incomingRequests: [FriendRequestItem] = []
 
     init() {
         self.friends = SharedStore.shared.loadFriends()
+        self.currentUsername = SharedStore.shared.authUsername
         self.isSignedIn = SharedStore.shared.authToken != nil && SharedStore.shared.authUserID != nil
     }
 
@@ -32,6 +33,18 @@ final class CloudSyncManager: ObservableObject {
         SharedStore.shared.supabaseAnon
     }
 
+    /// Clean username: lowercase alphanumeric + underscore/dot
+    func sanitizeUsername(_ raw: String) -> String {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "@", with: "")
+            .lowercased()
+        return lower.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }
+    }
+
+    private func syntheticEmail(for username: String) -> String {
+        "\(username)@locketo.app"
+    }
+
     private func makeRequest(path: String, method: String = "GET", body: Data? = nil, contentType: String = "application/json") -> URLRequest? {
         guard !baseURL.isEmpty, !anonKey.isEmpty, let url = URL(string: baseURL + path) else { return nil }
         var req = URLRequest(url: url)
@@ -45,18 +58,27 @@ final class CloudSyncManager: ObservableObject {
         return req
     }
 
-    // MARK: - Auth (Sign Up / Sign In)
-    func signUp(email: String, password: String, displayName: String) async -> String {
+    // MARK: - Auth bằng Username + Mật khẩu (Đăng nhập được trên nhiều iPhone!)
+    func signUpWithUsername(rawUsername: String, password: String, displayName: String) async -> String {
         guard SharedStore.shared.isCloudConfigured else {
-            return "Chưa gắn link máy chủ Supabase trong Cài đặt."
+            return "Chưa gắn link máy chủ Supabase trong Cài đặt ⚙️."
         }
+        let username = sanitizeUsername(rawUsername)
+        guard username.count >= 3 else {
+            return "Username cần ít nhất 3 ký tự (chữ thường, số hoặc _)."
+        }
+        guard password.count >= 6 else {
+            return "Mật khẩu cần ít nhất 6 ký tự."
+        }
+
         isLoading = true
         defer { isLoading = false }
 
+        let email = syntheticEmail(for: username)
         let payload: [String: Any] = ["email": email, "password": password]
         guard let body = try? JSONSerialization.data(withJSONObject: payload),
               let req = makeRequest(path: "/auth/v1/signup", method: "POST", body: body) else {
-            return "Link Supabase không hợp lệ."
+            return "Link máy chủ Supabase không hợp lệ."
         }
 
         do {
@@ -71,16 +93,18 @@ final class CloudSyncManager: ObservableObject {
                     SharedStore.shared.authToken = token
                     SharedStore.shared.authUserID = uid
                     SharedStore.shared.authEmail = email
-                    SharedStore.shared.displayName = displayName.isEmpty ? AppSignature.authorName : displayName
-                    isSignedIn = true
-                    await upsertMyProfile()
+                    SharedStore.shared.authUsername = username
+                    SharedStore.shared.displayName = displayName.isEmpty ? username : displayName
+                    self.currentUsername = username
+                    self.isSignedIn = true
+                    await upsertMyProfile(username: username)
                     await refreshAll()
-                    return "Đăng ký và đăng nhập thành công! 🎉"
+                    return "Tạo tài khoản @\(username) thành công! 🎉"
                 } else {
-                    return "Đã tạo tài khoản! Nếu Supabase bật xác nhận email, hãy kiểm tra hộp thư rồi đăng nhập."
+                    return "Hãy tắt mục Confirm Email trên Supabase (Authentication → Providers → Email) rồi thử lại."
                 }
             } else {
-                let err = (json["msg"] as? String) ?? (json["error_description"] as? String) ?? "Đăng ký thất bại (mã \(code))."
+                let err = (json["msg"] as? String) ?? (json["error_description"] as? String) ?? "Username @\(username) đã có người dùng hoặc lỗi (\(code))."
                 return err
             }
         } catch {
@@ -88,17 +112,21 @@ final class CloudSyncManager: ObservableObject {
         }
     }
 
-    func signIn(email: String, password: String) async -> String {
+    func signInWithUsername(rawUsername: String, password: String) async -> String {
         guard SharedStore.shared.isCloudConfigured else {
-            return "Chưa gắn link máy chủ Supabase trong Cài đặt."
+            return "Chưa gắn link máy chủ Supabase trong Cài đặt ⚙️."
         }
+        let username = sanitizeUsername(rawUsername)
+        guard !username.isEmpty else { return "Vui lòng nhập Username." }
+
         isLoading = true
         defer { isLoading = false }
 
+        let email = syntheticEmail(for: username)
         let payload: [String: Any] = ["email": email, "password": password]
         guard let body = try? JSONSerialization.data(withJSONObject: payload),
               let req = makeRequest(path: "/auth/v1/token?grant_type=password", method: "POST", body: body) else {
-            return "Link Supabase không hợp lệ."
+            return "Link máy chủ Supabase không hợp lệ."
         }
 
         do {
@@ -113,13 +141,14 @@ final class CloudSyncManager: ObservableObject {
                 SharedStore.shared.authToken = token
                 SharedStore.shared.authUserID = uid
                 SharedStore.shared.authEmail = email
-                isSignedIn = true
-                await upsertMyProfile()
+                SharedStore.shared.authUsername = username
+                self.currentUsername = username
+                self.isSignedIn = true
+                await fetchMyProfile(uid: uid, fallbackUsername: username)
                 await refreshAll()
-                return "Đăng nhập thành công! 💛"
+                return "Đăng nhập @\(username) thành công! 💛"
             } else {
-                let err = (json["error_description"] as? String) ?? (json["msg"] as? String) ?? "Sai email hoặc mật khẩu."
-                return err
+                return "Sai @username hoặc mật khẩu."
             }
         } catch {
             return "Lỗi mạng: \(error.localizedDescription)"
@@ -130,17 +159,36 @@ final class CloudSyncManager: ObservableObject {
         SharedStore.shared.authToken = nil
         SharedStore.shared.authUserID = nil
         SharedStore.shared.authEmail = nil
-        isSignedIn = false
-        incomingRequests = []
+        SharedStore.shared.authUsername = ""
+        self.currentUsername = ""
+        self.isSignedIn = false
+        self.incomingRequests = []
     }
 
     // MARK: - Profile Sync
-    func upsertMyProfile() async {
+    private func fetchMyProfile(uid: String, fallbackUsername: String) async {
+        guard let req = makeRequest(path: "/rest/v1/profiles?id=eq.\(uid)&select=*") else { return }
+        if let (data, _) = try? await URLSession.shared.data(for: req),
+           let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+           let p = arr.first {
+            if let name = p["display_name"] as? String, !name.isEmpty {
+                SharedStore.shared.displayName = name
+            }
+            if let uname = p["username"] as? String, !uname.isEmpty {
+                SharedStore.shared.authUsername = uname
+                self.currentUsername = uname
+            }
+        } else {
+            await upsertMyProfile(username: fallbackUsername)
+        }
+    }
+
+    func upsertMyProfile(username: String) async {
         guard let uid = SharedStore.shared.authUserID else { return }
         let payload: [String: Any] = [
             "id": uid,
+            "username": username,
             "display_name": SharedStore.shared.displayName,
-            "friend_code": SharedStore.shared.myFriendCode,
             "avatar_emoji": "💛",
             "is_gold": SharedStore.shared.isGoldBadgeEnabled
         ]
@@ -150,32 +198,31 @@ final class CloudSyncManager: ObservableObject {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    // MARK: - Friendships (Add by Code, Accept, Decline, Remove)
-    func addFriendByCode(_ rawCode: String) async -> String {
-        let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard !code.isEmpty else { return "Vui lòng nhập mã kết bạn." }
-        guard code != SharedStore.shared.myFriendCode else { return "Đây là mã của chính bạn rồi!" }
+    // MARK: - Add Friend by @username
+    func addFriendByUsername(_ rawInput: String) async -> String {
+        let targetUname = sanitizeUsername(rawInput)
+        guard !targetUname.isEmpty else { return "Vui lòng nhập @username của bạn bè." }
+        guard targetUname != currentUsername else { return "Đây là @username của chính bạn rồi!" }
 
-        // Local Offline Demo Mode if Cloud isn't configured yet
         if !isCloudReady {
-            if friends.contains(where: { $0.friendCode == code }) {
-                return "Bạn đã thêm mã này rồi."
+            if friends.contains(where: { $0.friendCode.lowercased() == targetUname }) {
+                return "Bạn đã thêm @\(targetUname) rồi."
             }
             let localFriend = FriendProfile(
-                displayName: "Bạn (\(code))",
-                friendCode: code,
+                displayName: "@\(targetUname)",
+                friendCode: targetUname,
                 avatarEmoji: ["🐰", "🐱", "🐻", "🦊", "🐼"].randomElement() ?? "💛"
             )
             friends.append(localFriend)
             SharedStore.shared.saveFriends(friends)
-            return "Đã thêm bạn ở chế độ cục bộ! (Gắn Supabase trong Cài đặt để gửi ảnh online)"
+            return "Đã thêm @\(targetUname) ở chế độ cục bộ! (Gắn Supabase để đồng bộ Online)"
         }
 
         isLoading = true
         defer { isLoading = false }
 
-        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? code
-        guard let findReq = makeRequest(path: "/rest/v1/profiles?friend_code=eq.\(encoded)&select=*") else {
+        let encoded = targetUname.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? targetUname
+        guard let findReq = makeRequest(path: "/rest/v1/profiles?username=eq.\(encoded)&select=*") else {
             return "Lỗi kết nối máy chủ."
         }
 
@@ -185,7 +232,7 @@ final class CloudSyncManager: ObservableObject {
                   let target = arr.first,
                   let targetID = target["id"] as? String,
                   let myID = SharedStore.shared.authUserID else {
-                return "Không tìm thấy người dùng có mã \(code)."
+                return "Không tìm thấy tài khoản @\(targetUname)."
             }
 
             let payload: [String: Any] = [
@@ -200,10 +247,10 @@ final class CloudSyncManager: ObservableObject {
             let (_, resp) = try await URLSession.shared.data(for: req)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if status >= 200 && status < 300 {
-                let targetName = target["display_name"] as? String ?? code
+                let targetName = target["display_name"] as? String ?? "@\(targetUname)"
                 return "Đã gửi lời mời kết bạn tới \(targetName)! 💌"
             } else {
-                return "Đã gửi lời mời hoặc đã là bạn bè rồi."
+                return "Đã gửi lời mời hoặc đã là bạn bè với @\(targetUname) rồi."
             }
         } catch {
             return "Lỗi mạng: \(error.localizedDescription)"
@@ -283,10 +330,11 @@ final class CloudSyncManager: ObservableObject {
                 if status == "accepted" {
                     let otherID = (reqID == myID) ? addID : reqID
                     if let p = profMap[otherID] {
+                        let uname = p["username"] as? String ?? ""
                         accepted.append(FriendProfile(
                             id: otherID,
-                            displayName: p["display_name"] as? String ?? "Bạn bè",
-                            friendCode: p["friend_code"] as? String ?? "",
+                            displayName: p["display_name"] as? String ?? "@\(uname)",
+                            friendCode: uname,
                             avatarEmoji: p["avatar_emoji"] as? String ?? "💛",
                             isGold: p["is_gold"] as? Bool ?? true,
                             friendshipID: fid
@@ -294,11 +342,12 @@ final class CloudSyncManager: ObservableObject {
                     }
                 } else if status == "pending" && addID == myID {
                     if let p = profMap[reqID] {
+                        let uname = p["username"] as? String ?? ""
                         pendingIn.append(FriendRequestItem(
                             id: fid,
                             requesterID: reqID,
-                            requesterName: p["display_name"] as? String ?? "Người lạ",
-                            requesterCode: p["friend_code"] as? String ?? "",
+                            requesterName: p["display_name"] as? String ?? "@\(uname)",
+                            requesterCode: "@\(uname)",
                             requesterEmoji: p["avatar_emoji"] as? String ?? "✨"
                         ))
                     }
@@ -311,11 +360,12 @@ final class CloudSyncManager: ObservableObject {
         } catch {}
     }
 
-    // MARK: - Upload Post to Supabase Storage & Table
     func uploadPostToCloud(post: LocketPost, image: UIImage) async {
         guard isCloudReady, let myID = SharedStore.shared.authUserID else { return }
-        let squared = image.fixedOrientation().croppedToSquare().resized(maxDimension: 1080)
-        guard let jpegData = squared.jpegData(compressionQuality: 0.8) else { return }
+        let jpegData: Data? = await Task.detached(priority: .utility) {
+            image.fixedOrientation().croppedToSquare().resized(maxDimension: 1080).jpegData(compressionQuality: 0.8)
+        }.value
+        guard let jpegData else { return }
 
         let storagePath = "\(myID)/\(post.id.uuidString).jpg"
         guard let uploadReq = makeRequest(

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -25,7 +25,7 @@ struct HistoryView: View {
                         Text("Chưa có ảnh hay video nào")
                             .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
-                        Text("Vuốt sang phải để về Camera chụp ảnh hoặc quay video nhé!")
+                        Text("Vuốt sang trái để về Camera chụp ảnh hoặc giữ nút tròn để quay video!")
                             .font(.system(size: 14, design: .rounded))
                             .foregroundColor(.gray)
                             .multilineTextAlignment(.center)
@@ -51,7 +51,6 @@ struct HistoryView: View {
                                             .aspectRatio(1, contentMode: .fit)
                                     }
 
-                                    // Video badge (top-right)
                                     if post.isVideo {
                                         VStack {
                                             HStack {
@@ -73,7 +72,6 @@ struct HistoryView: View {
                                         }
                                     }
 
-                                    // Voice caption badge (bottom-right)
                                     if post.voiceFileName != nil {
                                         VStack {
                                             Spacer()
@@ -101,13 +99,13 @@ struct HistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onBackToCamera {
-                    ToolbarItem(placement: .navigationBarLeading) {
+                    ToolbarItem(placement: .navigationBarTrailing) {
                         Button {
                             onBackToCamera()
                         } label: {
                             HStack(spacing: 4) {
-                                Image(systemName: "chevron.left")
                                 Text("Camera")
+                                Image(systemName: "chevron.right")
                             }
                             .foregroundColor(accentColor)
                             .fontWeight(.semibold)

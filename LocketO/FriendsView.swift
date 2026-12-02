@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V5 Smooth & Fast Edition
+//  Locket O — V6 Ultra-Smooth & Username Account Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -12,61 +12,130 @@ struct FriendsView: View {
     var onBackToCamera: (() -> Void)? = nil
     var onToast: (String) -> Void
 
-    @State private var friendCodeInput: String = ""
-    @State private var emailInput: String = ""
+    @State private var friendUsernameInput: String = ""
+    @State private var usernameInput: String = ""
     @State private var passwordInput: String = ""
+    @State private var displayNameInput: String = SharedStore.shared.displayName
     @State private var isSignUpMode = false
     @State private var feedbackText: String?
 
     var body: some View {
         NavigationStack {
             List {
-                Section("Mã kết bạn của bạn") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(SharedStore.shared.myFriendCode)
-                                .font(.system(size: 22, weight: .heavy, design: .monospaced))
-                                .foregroundColor(accentColor)
-                            Text("Gửi mã này cho bạn bè cài Locket O để kết nối.")
+                // 1. Account Login / Multi-Device Sync Card (Username + Password)
+                Section("Tài khoản Locket O (Đăng nhập nhiều máy)") {
+                    if !SharedStore.shared.isCloudConfigured {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Chưa gắn máy chủ Supabase", systemImage: "server.rack")
+                                .font(.subheadline.bold())
+                                .foregroundColor(.orange)
+                            Text("Bấm nút loa thông báo góc trên trái → Cài đặt → dán Project URL & Anon Key từ Supabase để bật đăng nhập @username trên nhiều máy.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
-                        Spacer()
-                        Button {
-                            UIPasteboard.general.string = SharedStore.shared.myFriendCode
-                            onToast("Đã sao chép mã \(SharedStore.shared.myFriendCode) 📋")
-                        } label: {
-                            Image(systemName: "doc.on.doc.fill")
-                                .foregroundColor(.black)
-                                .padding(10)
-                                .background(accentColor)
-                                .clipShape(Circle())
+                        .padding(.vertical, 4)
+                    } else if cloud.isSignedIn {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("@\(cloud.currentUsername)")
+                                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                    .foregroundColor(accentColor)
+                                Text("Đã đồng bộ Server • Đăng nhập cùng @username này trên iPhone khác để dùng chung.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                UIPasteboard.general.string = cloud.currentUsername
+                                onToast("Đã chép @\(cloud.currentUsername) 📋")
+                            } label: {
+                                Image(systemName: "doc.on.doc.fill")
+                                    .foregroundColor(.black)
+                                    .padding(9)
+                                    .background(accentColor)
+                                    .clipShape(Circle())
+                            }
                         }
+                        .padding(.vertical, 2)
+
+                        Button("Đồng bộ bạn bè & ảnh ngay") {
+                            Task {
+                                await cloud.refreshAll()
+                                onToast("Đã đồng bộ xong ✨")
+                            }
+                        }
+                        .foregroundColor(accentColor)
+
+                        Button("Đăng xuất tài khoản", role: .destructive) {
+                            cloud.signOut()
+                            onToast("Đã đăng xuất")
+                        }
+                    } else {
+                        TextField("Username (VD: camtu)", text: $usernameInput)
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
+
+                        if isSignUpMode {
+                            TextField("Tên hiển thị (VD: Cẩm Tú)", text: $displayNameInput)
+                        }
+
+                        SecureField("Mật khẩu (từ 6 ký tự)", text: $passwordInput)
+
+                        Button {
+                            Task {
+                                if isSignUpMode {
+                                    feedbackText = await cloud.signUpWithUsername(
+                                        rawUsername: usernameInput,
+                                        password: passwordInput,
+                                        displayName: displayNameInput
+                                    )
+                                } else {
+                                    feedbackText = await cloud.signInWithUsername(
+                                        rawUsername: usernameInput,
+                                        password: passwordInput
+                                    )
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                if cloud.isLoading { ProgressView().padding(.trailing, 6) }
+                                Text(isSignUpMode ? "Tạo tài khoản mới" : "Đăng nhập")
+                                    .fontWeight(.bold)
+                                    .foregroundColor(accentColor)
+                            }
+                        }
+                        .disabled(usernameInput.trimmingCharacters(in: .whitespaces).count < 3 || passwordInput.count < 6 || cloud.isLoading)
+
+                        Button(isSignUpMode ? "Đã có tài khoản? Chuyển sang Đăng nhập" : "Chưa có tài khoản? Đăng ký @username mới") {
+                            isSignUpMode.toggle()
+                        }
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                     }
-                    .padding(.vertical, 4)
                 }
 
-                Section("Thêm bạn mới") {
+                // 2. Add Friend by @username
+                Section("Kết bạn bằng @username") {
                     HStack {
-                        TextField("Nhập mã bạn bè (VD: CAMTU-1234)", text: $friendCodeInput)
-                            .autocapitalization(.allCharacters)
+                        TextField("Nhập @username bạn bè...", text: $friendUsernameInput)
+                            .autocapitalization(.none)
                             .disableAutocorrection(true)
                         Button {
                             Task {
-                                let msg = await cloud.addFriendByCode(friendCodeInput)
+                                let msg = await cloud.addFriendByUsername(friendUsernameInput)
                                 feedbackText = msg
-                                friendCodeInput = ""
+                                friendUsernameInput = ""
                             }
                         } label: {
-                            Text("Thêm")
-                                .font(.system(size: 14, weight: .bold))
+                            Text("Kết bạn")
+                                .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(.black)
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .background(accentColor)
                                 .clipShape(Capsule())
                         }
-                        .disabled(friendCodeInput.trimmingCharacters(in: .whitespaces).isEmpty || cloud.isLoading)
+                        .disabled(friendUsernameInput.trimmingCharacters(in: .whitespaces).isEmpty || cloud.isLoading)
                     }
 
                     if let feedbackText {
@@ -76,6 +145,7 @@ struct FriendsView: View {
                     }
                 }
 
+                // 3. Incoming Friend Requests
                 if !cloud.incomingRequests.isEmpty {
                     Section("Lời mời kết bạn (\(cloud.incomingRequests.count))") {
                         ForEach(cloud.incomingRequests) { req in
@@ -104,9 +174,10 @@ struct FriendsView: View {
                     }
                 }
 
-                Section("Bạn bè (\(cloud.friends.count))") {
+                // 4. Friends List
+                Section("Danh sách bạn bè (\(cloud.friends.count))") {
                     if cloud.friends.isEmpty {
-                        Text("Chưa có bạn bè nào. Hãy nhập mã kết bạn ở trên hoặc chia sẻ mã của bạn!")
+                        Text("Chưa có bạn bè nào. Hãy nhập @username bạn bè ở trên để kết nối!")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     } else {
@@ -126,7 +197,7 @@ struct FriendsView: View {
                                                 .foregroundColor(accentColor)
                                         }
                                     }
-                                    Text(friend.friendCode).font(.caption).foregroundColor(.secondary)
+                                    Text("@\(friend.friendCode)").font(.caption).foregroundColor(.secondary)
                                 }
                                 Spacer()
                                 Button(role: .destructive) {
@@ -139,86 +210,18 @@ struct FriendsView: View {
                         }
                     }
                 }
-
-                Section("Đồng bộ Online (Gửi ảnh giữa nhiều máy)") {
-                    if !SharedStore.shared.isCloudConfigured {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("Đang ở chế độ Cục bộ (Offline)", systemImage: "wifi.slash")
-                                .font(.subheadline.bold())
-                                .foregroundColor(.orange)
-                            Text("Để kết bạn và gửi ảnh qua lại với iPhone khác, vào Cài đặt ⚙️ → Máy chủ Supabase để dán URL và Anon Key miễn phí.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(.vertical, 4)
-                    } else if cloud.isSignedIn {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Đã kết nối Online 🟢").font(.subheadline.bold()).foregroundColor(.green)
-                                Text(SharedStore.shared.authEmail ?? "").font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Button("Đồng bộ") {
-                                Task {
-                                    await cloud.refreshAll()
-                                    onToast("Đã đồng bộ bạn bè và ảnh ✨")
-                                }
-                            }
-                            .foregroundColor(accentColor)
-                        }
-                        Button("Đăng xuất tài khoản Online", role: .destructive) {
-                            cloud.signOut()
-                        }
-                    } else {
-                        TextField("Email của bạn", text: $emailInput)
-                            .keyboardType(.emailAddress)
-                            .autocapitalization(.none)
-                        SecureField("Mật khẩu (từ 6 ký tự)", text: $passwordInput)
-
-                        Button {
-                            Task {
-                                if isSignUpMode {
-                                    feedbackText = await cloud.signUp(
-                                        email: emailInput,
-                                        password: passwordInput,
-                                        displayName: SharedStore.shared.displayName
-                                    )
-                                } else {
-                                    feedbackText = await cloud.signIn(
-                                        email: emailInput,
-                                        password: passwordInput
-                                    )
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                if cloud.isLoading { ProgressView().padding(.trailing, 6) }
-                                Text(isSignUpMode ? "Tạo tài khoản Locket O" : "Đăng nhập Locket O")
-                                    .fontWeight(.bold)
-                                    .foregroundColor(accentColor)
-                            }
-                        }
-                        .disabled(emailInput.isEmpty || passwordInput.count < 6 || cloud.isLoading)
-
-                        Button(isSignUpMode ? "Đã có tài khoản? Chuyển sang Đăng nhập" : "Chưa có tài khoản? Tạo mới ngay") {
-                            isSignUpMode.toggle()
-                        }
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    }
-                }
             }
-            .navigationTitle("Bạn bè")
+            .navigationTitle("Bạn bè & Tài khoản")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onBackToCamera {
-                    ToolbarItem(placement: .navigationBarTrailing) {
+                    ToolbarItem(placement: .navigationBarLeading) {
                         Button {
                             onBackToCamera()
                         } label: {
                             HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
                                 Text("Camera")
-                                Image(systemName: "chevron.right")
                             }
                             .foregroundColor(accentColor)
                             .fontWeight(.semibold)

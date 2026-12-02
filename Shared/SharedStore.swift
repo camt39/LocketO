@@ -1,0 +1,204 @@
+// ============================================================
+//  Locket O
+//  Crafted by @camtu (github.com/camt39)
+//  Copyright © 2026 @camtu. All rights reserved.
+// ============================================================
+
+import Foundation
+import UIKit
+import WidgetKit
+
+final class SharedStore {
+    static let shared = SharedStore()
+
+    private let postsKey = "locketo_posts_v1"
+    private let widgetFrameModeKey = "locketo_widget_frame_mode"
+    private let widgetFrameURLKey = "locketo_widget_frame_url"
+    private let displayNameKey = "locketo_display_name"
+
+    /// Automatically resolves App Group ID rewritten by SideStore / AltStore if present.
+    var appGroupID: String {
+        if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String],
+           let first = altGroups.first, !first.isEmpty {
+            return first
+        }
+        return "group.com.camtu.locketo"
+    }
+
+    var containerURL: URL {
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
+            return groupURL
+        }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    var userDefaults: UserDefaults {
+        UserDefaults(suiteName: appGroupID) ?? .standard
+    }
+
+    private var imagesFolderURL: URL {
+        let dir = containerURL.appendingPathComponent("LocketOPhotos", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    // MARK: - User Settings
+    var displayName: String {
+        get { userDefaults.string(forKey: displayNameKey) ?? AppSignature.authorName }
+        set { userDefaults.set(newValue, forKey: displayNameKey) }
+    }
+
+    var widgetFrameMode: WidgetFrameMode {
+        get {
+            if let raw = userDefaults.string(forKey: widgetFrameModeKey),
+               let mode = WidgetFrameMode(rawValue: raw) {
+                return mode
+            }
+            return .none
+        }
+        set {
+            userDefaults.set(newValue.rawValue, forKey: widgetFrameModeKey)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    var customWidgetFrameFileName: String { "custom_widget_frame.png" }
+
+    var customWidgetFrameURLString: String {
+        get { userDefaults.string(forKey: widgetFrameURLKey) ?? "" }
+        set { userDefaults.set(newValue, forKey: widgetFrameURLKey) }
+    }
+
+    // MARK: - Posts CRUD
+    func loadPosts() -> [LocketPost] {
+        guard let data = userDefaults.data(forKey: postsKey),
+              let decoded = try? JSONDecoder().decode([LocketPost].self, from: data) else {
+            return []
+        }
+        return decoded.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    func savePosts(_ posts: [LocketPost]) {
+        if let data = try? JSONEncoder().encode(posts) {
+            userDefaults.set(data, forKey: postsKey)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    @discardableResult
+    func addPost(image: UIImage, caption: String, style: CaptionStyle) -> LocketPost? {
+        let id = UUID()
+        let fileName = "\(id.uuidString).jpg"
+        let fileURL = imagesFolderURL.appendingPathComponent(fileName)
+
+        let squared = image.fixedOrientation().croppedToSquare().resized(maxDimension: 1080)
+        guard let jpegData = squared.jpegData(compressionQuality: 0.85) else { return nil }
+
+        do {
+            try jpegData.write(to: fileURL, options: .atomic)
+        } catch {
+            return nil
+        }
+
+        let post = LocketPost(
+            id: id,
+            imageFileName: fileName,
+            caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
+            captionStyle: style,
+            authorName: displayName,
+            createdAt: Date()
+        )
+
+        var posts = loadPosts()
+        posts.insert(post, at: 0)
+        savePosts(posts)
+        return post
+    }
+
+    func deletePost(_ post: LocketPost) {
+        let fileURL = imagesFolderURL.appendingPathComponent(post.imageFileName)
+        try? FileManager.default.removeItem(at: fileURL)
+        var posts = loadPosts()
+        posts.removeAll { $0.id == post.id }
+        savePosts(posts)
+    }
+
+    func addReaction(emoji: String, to postID: UUID) {
+        var posts = loadPosts()
+        guard let idx = posts.firstIndex(where: { $0.id == postID }) else { return }
+        posts[idx].reactions[emoji, default: 0] += 1
+        savePosts(posts)
+    }
+
+    func pinToWidget(_ post: LocketPost) {
+        var posts = loadPosts()
+        posts.removeAll { $0.id == post.id }
+        var updated = post
+        updated.createdAt = Date()
+        posts.insert(updated, at: 0)
+        savePosts(posts)
+    }
+
+    func loadImage(fileName: String) -> UIImage? {
+        let fileURL = imagesFolderURL.appendingPathComponent(fileName)
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return UIImage(data: data)
+    }
+
+    func loadCustomFrameImage() -> UIImage? {
+        let fileURL = imagesFolderURL.appendingPathComponent(customWidgetFrameFileName)
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return UIImage(data: data)
+    }
+
+    func downloadAndSaveCustomFrame(from urlString: String) async -> Bool {
+        guard let url = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return false
+        }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            guard UIImage(data: data) != nil else { return false }
+            let fileURL = imagesFolderURL.appendingPathComponent(customWidgetFrameFileName)
+            try data.write(to: fileURL, options: .atomic)
+            customWidgetFrameURLString = urlString
+            widgetFrameMode = .customPNG
+            WidgetCenter.shared.reloadAllTimelines()
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+extension UIImage {
+    func fixedOrientation() -> UIImage {
+        if imageOrientation == .up { return self }
+        UIGraphicsBeginImageContextWithOptions(size, false, scale)
+        draw(in: CGRect(origin: .zero, size: size))
+        let normalized = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+        return normalized ?? self
+    }
+
+    func croppedToSquare() -> UIImage {
+        let side = min(size.width, size.height)
+        let originX = (size.width - side) / 2.0
+        let originY = (size.height - side) / 2.0
+        let cropRect = CGRect(x: originX * scale, y: originY * scale, width: side * scale, height: side * scale)
+        guard let cg = cgImage?.cropping(to: cropRect) else { return self }
+        return UIImage(cgImage: cg, scale: scale, orientation: .up)
+    }
+
+    func resized(maxDimension: CGFloat) -> UIImage {
+        let longest = max(size.width, size.height)
+        guard longest > maxDimension else { return self }
+        let ratio = maxDimension / longest
+        let newSize = CGSize(width: size.width * ratio, height: size.height * ratio)
+        let renderer = UIGraphicsImageRenderer(size: newSize)
+        return renderer.image { _ in
+            self.draw(in: CGRect(origin: .zero, size: newSize))
+        }
+    }
+}

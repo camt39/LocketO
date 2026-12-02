@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V2 Gold Edition
+//  Locket O — V3 Gold & Friends Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var cameraTheme: CameraTheme = SharedStore.shared.cameraTheme
     @State private var frameMode: WidgetFrameMode = SharedStore.shared.widgetFrameMode
     @State private var frameURL: String = SharedStore.shared.customWidgetFrameURLString
+    @State private var supabaseURL: String = SharedStore.shared.supabaseURL
+    @State private var supabaseAnon: String = SharedStore.shared.supabaseAnon
     @State private var isDownloadingFrame = false
     @State private var statusText: String?
 
@@ -42,6 +44,19 @@ struct SettingsView: View {
                             Text(theme.rawValue).tag(theme)
                         }
                     }
+                }
+
+                Section("Máy chủ kết bạn Online (Supabase miễn phí)") {
+                    TextField("Project URL (https://xxx.supabase.co)", text: $supabaseURL)
+                        .keyboardType(.URL)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                    TextField("Anon Public Key", text: $supabaseAnon)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                    Text(supabaseURL.isEmpty || supabaseAnon.isEmpty ? "Chưa cấu hình — App đang chạy cục bộ." : "Đã cấu hình — Mở mục Bạn bè để Đăng nhập/Đăng ký.")
+                        .font(.caption)
+                        .foregroundColor(supabaseURL.isEmpty ? .secondary : .green)
                 }
 
                 Section("Khung viền Widget màn hình chính") {
@@ -117,7 +132,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("2.0.0 • \(AppSignature.editionTag)")
+                        Text("3.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -142,8 +157,10 @@ struct SettingsView: View {
                         SharedStore.shared.goldSinceYear = goldSinceYear.isEmpty ? "2005" : goldSinceYear
                         SharedStore.shared.cameraTheme = cameraTheme
                         SharedStore.shared.widgetFrameMode = frameMode
+                        SharedStore.shared.supabaseURL = supabaseURL
+                        SharedStore.shared.supabaseAnon = supabaseAnon
                         WidgetCenter.shared.reloadAllTimelines()
-                        onSaved("Đã lưu cài đặt Gold ✨")
+                        onSaved("Đã lưu cài đặt ✨")
                         dismiss()
                     }
                     .foregroundColor(Color(hex: cameraTheme.accentHex))

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V2 Gold Edition
+//  Locket O — V3 Gold & Friends Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -140,13 +140,11 @@ struct CaptionStyle: Codable, Equatable, Identifiable {
     ]
 
     static let presets: [CaptionStyle] = [
-        // General
         CaptionStyle(id: "classic", section: "🎨 General", name: "Mặc định", defaultText: "", emoji: "", bgHexColors: ["#1C1C1ECC", "#1C1C1ECC"], textHexColor: "#FFFFFF", effect: .none),
         CaptionStyle(id: "gold", section: "🎨 General", name: "Locket Gold", defaultText: "Locket O Gold ✨", emoji: "💛", bgHexColors: ["#FFB800", "#FF8A00"], textHexColor: "#111111", effect: .sparkle),
         CaptionStyle(id: "time_now", section: "🎨 General", name: "Giờ hiện tại", defaultText: "", emoji: "🕒", bgHexColors: ["#27272ACC", "#18181BCC"], textHexColor: "#FFFFFF", effect: .none),
         CaptionStyle(id: "locket_count", section: "🎨 General", name: "Đếm Locket", defaultText: "Locket hôm nay", emoji: "📸", bgHexColors: ["#1E293B", "#334155"], textHexColor: "#FFFFFF", effect: .sparkle),
 
-        // Mùa Đông & Lễ Hội (từ Locket_Popup_Camtu)
         CaptionStyle(id: "xin_chao_mua_dong", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Xin Chào Mùa Đông", defaultText: "Xin Chào Mùa Đông", emoji: "❄️", bgHexColors: ["#DCF2F6", "#89CFD9"], textHexColor: "#0B3D47", effect: .snow),
         CaptionStyle(id: "em_yeu_mua_dong", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Em Yêu Mùa Đông", defaultText: "Em Yêu Mùa Đông", emoji: "❄️", bgHexColors: ["#9D8BBF", "#D9B2D3"], textHexColor: "#221233", effect: .snow),
         CaptionStyle(id: "dong_nho_em", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Đông Nhớ Em", defaultText: "Đông Nhớ Em", emoji: "❄️", bgHexColors: ["#2A0FB3", "#5A24C2"], textHexColor: "#FFFFFF", effect: .snow),
@@ -154,7 +152,6 @@ struct CaptionStyle: Codable, Equatable, Identifiable {
         CaptionStyle(id: "lanh_ve_lo", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Lạnh Vê Lờ", defaultText: "Lạnh Vê Lờ", emoji: "🥶", bgHexColors: ["#BEDCEB", "#D9E9EF"], textHexColor: "#0B3D47", effect: .snow),
         CaptionStyle(id: "giang_sinh", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Giáng Sinh", defaultText: "Giáng Sinh an lành", emoji: "🎄", bgHexColors: ["#C81D25", "#E5383B"], textHexColor: "#FFFFFF", effect: .snow),
 
-        // Linh tinh cùng CamTu (từ Locket_Popup_Camtu)
         CaptionStyle(id: "cong_chua", section: "🎨 Linh tinh cùng CamTu ✨", name: "Công chúa phòng trọ", defaultText: "Công chúa phòng trọ", emoji: "👑", bgHexColors: ["#F687B3", "#ED64A6"], textHexColor: "#FFFFFF", effect: .hearts),
         CaptionStyle(id: "hdpe", section: "🎨 Linh tinh cùng CamTu ✨", name: "HDPE là ngon luôn", defaultText: "HDPE là ngon luôn", emoji: "🔥", bgHexColors: ["#F7C948", "#F2A93B"], textHexColor: "#1C1C1E", effect: .sparkle),
         CaptionStyle(id: "may_tay_roi", section: "🎨 Linh tinh cùng CamTu ✨", name: "Mày tày rồi", defaultText: "Mày tày rồi", emoji: "💀", bgHexColors: ["#8B5CF6", "#A855F7"], textHexColor: "#FFFFFF", effect: .none),
@@ -163,10 +160,13 @@ struct CaptionStyle: Codable, Equatable, Identifiable {
         CaptionStyle(id: "ilove_micay", section: "🎨 Linh tinh cùng CamTu ✨", name: "I love mì cay", defaultText: "I love mì cay 🍜", emoji: "🌶️", bgHexColors: ["#DC2626", "#F97316"], textHexColor: "#FFFFFF", effect: .sparkle),
         CaptionStyle(id: "nho_toi_chua", section: "🎨 Linh tinh cùng CamTu ✨", name: "Nhớ tôi chưa?", defaultText: "Nhớ tôi chưa?", emoji: "💌", bgHexColors: ["#EC4899", "#F43F5E"], textHexColor: "#FFFFFF", effect: .hearts),
 
-        // Trích dẫn & Tin nóng
         CaptionStyle(id: "quote_1", section: "🎨 Trích dẫn & Tin nóng 📰", name: "Trích dẫn", defaultText: "“Hồi chiều trời mưa...”", emoji: "💬", bgHexColors: ["#1F1C2C", "#928DAB"], textHexColor: "#FFFFFF", effect: .none),
         CaptionStyle(id: "breaking_news", section: "🎨 Trích dẫn & Tin nóng 📰", name: "Tin nóng", defaultText: "TIN NÓNG: Đang lướt Locket O", emoji: "🚨", bgHexColors: ["#D31027", "#EA384D"], textHexColor: "#FFFFFF", effect: .sparkle)
     ]
+
+    static func find(by id: String) -> CaptionStyle {
+        presets.first(where: { $0.id == id }) ?? presets[0]
+    }
 }
 
 struct StickerBadge: Codable, Equatable, Identifiable {
@@ -187,41 +187,83 @@ struct StickerBadge: Codable, Equatable, Identifiable {
     ]
 }
 
+struct FriendProfile: Codable, Identifiable, Equatable, Hashable {
+    var id: String
+    var displayName: String
+    var friendCode: String
+    var avatarEmoji: String
+    var isGold: Bool
+    var friendshipID: String?
+
+    init(
+        id: String = UUID().uuidString,
+        displayName: String,
+        friendCode: String,
+        avatarEmoji: String = "💛",
+        isGold: Bool = true,
+        friendshipID: String? = nil
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.friendCode = friendCode
+        self.avatarEmoji = avatarEmoji
+        self.isGold = isGold
+        self.friendshipID = friendshipID
+    }
+}
+
+struct FriendRequestItem: Codable, Identifiable, Equatable {
+    var id: String // friendship row id
+    var requesterID: String
+    var requesterName: String
+    var requesterCode: String
+    var requesterEmoji: String
+}
+
 struct LocketPost: Codable, Identifiable, Equatable {
     var id: UUID
     var imageFileName: String
+    var remoteImageURL: String?
     var caption: String
     var captionStyle: CaptionStyle
     var voiceFileName: String?
     var voiceDuration: Double
     var stickerEmoji: String?
     var filterName: String?
+    var authorID: String?
     var authorName: String
+    var recipientIDs: [String]
     var createdAt: Date
     var reactions: [String: Int]
 
     init(
         id: UUID = UUID(),
         imageFileName: String,
+        remoteImageURL: String? = nil,
         caption: String,
         captionStyle: CaptionStyle = CaptionStyle.presets[0],
         voiceFileName: String? = nil,
         voiceDuration: Double = 0,
         stickerEmoji: String? = nil,
         filterName: String? = nil,
+        authorID: String? = nil,
         authorName: String = "CamTu",
+        recipientIDs: [String] = [],
         createdAt: Date = Date(),
         reactions: [String: Int] = [:]
     ) {
         self.id = id
         self.imageFileName = imageFileName
+        self.remoteImageURL = remoteImageURL
         self.caption = caption
         self.captionStyle = captionStyle
         self.voiceFileName = voiceFileName
         self.voiceDuration = voiceDuration
         self.stickerEmoji = stickerEmoji
         self.filterName = filterName
+        self.authorID = authorID
         self.authorName = authorName
+        self.recipientIDs = recipientIDs
         self.createdAt = createdAt
         self.reactions = reactions
     }

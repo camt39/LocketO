@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V2 Gold Edition
+//  Locket O — V3 Gold & Friends Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -147,7 +147,7 @@ struct LocketOWidget: Widget {
                 .containerBackground(for: .widget) { Color.black }
         }
         .configurationDisplayName("Locket O")
-        .description("Hiển thị ảnh mới nhất kèm caption, ghi âm, nhãn dán và khung viền.")
+        .description("Hiển thị ảnh mới nhất từ bạn bè kèm caption, ghi âm, nhãn dán và khung viền.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

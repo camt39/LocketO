@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V2 Gold Edition
+//  Locket O — V3 Gold & Friends Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -86,7 +86,6 @@ final class FilterEngine {
         return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    /// Composes 1, 2, 3, or 4 captured shots into a square Photobooth frame locally on device.
     func composePhotobooth(
         shots: [UIImage],
         layout: PhotoboothLayout,

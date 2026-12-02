@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V2 Gold Edition
+//  Locket O — V3 Gold & Friends Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -11,13 +11,22 @@ import WidgetKit
 final class SharedStore {
     static let shared = SharedStore()
 
-    private let postsKey = "locketo_posts_v2"
+    private let postsKey = "locketo_posts_v3"
+    private let legacyPostsKey = "locketo_posts_v2"
+    private let friendsKey = "locketo_friends_v3"
     private let widgetFrameModeKey = "locketo_widget_frame_mode"
     private let widgetFrameURLKey = "locketo_widget_frame_url"
     private let displayNameKey = "locketo_display_name"
+    private let localFriendCodeKey = "locketo_local_friend_code"
     private let goldBadgeEnabledKey = "locketo_gold_badge_enabled"
     private let goldSinceYearKey = "locketo_gold_since_year"
     private let cameraThemeKey = "locketo_camera_theme"
+
+    private let supabaseURLKey = "locketo_supabase_url"
+    private let supabaseAnonKey = "locketo_supabase_anon_key"
+    private let authTokenKey = "locketo_auth_access_token"
+    private let authUserIDKey = "locketo_auth_user_id"
+    private let authEmailKey = "locketo_auth_email"
 
     var appGroupID: String {
         if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String],
@@ -38,7 +47,7 @@ final class SharedStore {
         UserDefaults(suiteName: appGroupID) ?? .standard
     }
 
-    private var imagesFolderURL: URL {
+    var imagesFolderURL: URL {
         let dir = containerURL.appendingPathComponent("LocketOPhotos", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -54,10 +63,62 @@ final class SharedStore {
         return dir
     }
 
-    // MARK: - Gold & Personalization Settings
+    // MARK: - Cloud / Supabase Config
+    var supabaseURL: String {
+        get {
+            let saved = userDefaults.string(forKey: supabaseURLKey) ?? ""
+            return saved.isEmpty ? SupabaseConfig.defaultProjectURL : saved
+        }
+        set { userDefaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: supabaseURLKey) }
+    }
+
+    var supabaseAnon: String {
+        get {
+            let saved = userDefaults.string(forKey: supabaseAnonKey) ?? ""
+            return saved.isEmpty ? SupabaseConfig.defaultAnonKey : saved
+        }
+        set { userDefaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: supabaseAnonKey) }
+    }
+
+    var isCloudConfigured: Bool {
+        !supabaseURL.isEmpty && !supabaseAnon.isEmpty
+    }
+
+    var authToken: String? {
+        get { userDefaults.string(forKey: authTokenKey) }
+        set { userDefaults.set(newValue, forKey: authTokenKey) }
+    }
+
+    var authUserID: String? {
+        get { userDefaults.string(forKey: authUserIDKey) }
+        set { userDefaults.set(newValue, forKey: authUserIDKey) }
+    }
+
+    var authEmail: String? {
+        get { userDefaults.string(forKey: authEmailKey) }
+        set { userDefaults.set(newValue, forKey: authEmailKey) }
+    }
+
+    // MARK: - Profile & Gold Settings
     var displayName: String {
         get { userDefaults.string(forKey: displayNameKey) ?? AppSignature.authorName }
         set { userDefaults.set(newValue, forKey: displayNameKey) }
+    }
+
+    var myFriendCode: String {
+        get {
+            if let saved = userDefaults.string(forKey: localFriendCodeKey), !saved.isEmpty {
+                return saved
+            }
+            let digits = String(format: "%04d", Int.random(in: 1000...9999))
+            let prefix = displayName.uppercased().filter { $0.isLetter }.prefix(5)
+            let code = "\(prefix.isEmpty ? "LOCKO" : String(prefix))-\(digits)"
+            userDefaults.set(code, forKey: localFriendCodeKey)
+            return code
+        }
+        set {
+            userDefaults.set(newValue.uppercased(), forKey: localFriendCodeKey)
+        }
     }
 
     var isGoldBadgeEnabled: Bool {
@@ -105,13 +166,32 @@ final class SharedStore {
         set { userDefaults.set(newValue, forKey: widgetFrameURLKey) }
     }
 
-    // MARK: - Posts CRUD
-    func loadPosts() -> [LocketPost] {
-        guard let data = userDefaults.data(forKey: postsKey),
-              let decoded = try? JSONDecoder().decode([LocketPost].self, from: data) else {
+    // MARK: - Friends Local Cache
+    func loadFriends() -> [FriendProfile] {
+        guard let data = userDefaults.data(forKey: friendsKey),
+              let decoded = try? JSONDecoder().decode([FriendProfile].self, from: data) else {
             return []
         }
-        return decoded.sorted { $0.createdAt > $1.createdAt }
+        return decoded
+    }
+
+    func saveFriends(_ friends: [FriendProfile]) {
+        if let data = try? JSONEncoder().encode(friends) {
+            userDefaults.set(data, forKey: friendsKey)
+        }
+    }
+
+    // MARK: - Posts CRUD
+    func loadPosts() -> [LocketPost] {
+        if let data = userDefaults.data(forKey: postsKey),
+           let decoded = try? JSONDecoder().decode([LocketPost].self, from: data) {
+            return decoded.sorted { $0.createdAt > $1.createdAt }
+        }
+        if let legacy = userDefaults.data(forKey: legacyPostsKey),
+           let decoded = try? JSONDecoder().decode([LocketPost].self, from: legacy) {
+            return decoded.sorted { $0.createdAt > $1.createdAt }
+        }
+        return []
     }
 
     func savePosts(_ posts: [LocketPost]) {
@@ -123,20 +203,22 @@ final class SharedStore {
 
     @discardableResult
     func addPost(
+        id: UUID = UUID(),
         image: UIImage,
+        remoteImageURL: String? = nil,
         caption: String,
         style: CaptionStyle,
         tempAudioURL: URL? = nil,
         voiceDuration: Double = 0,
         stickerEmoji: String? = nil,
-        filterName: String? = nil
+        filterName: String? = nil,
+        recipientIDs: [String] = []
     ) -> LocketPost? {
-        let id = UUID()
         let fileName = "\(id.uuidString).jpg"
         let fileURL = imagesFolderURL.appendingPathComponent(fileName)
 
         let squared = image.fixedOrientation().croppedToSquare().resized(maxDimension: 1080)
-        guard let jpegData = squared.jpegData(compressionQuality: 0.86) else { return nil }
+        guard let jpegData = squared.jpegData(compressionQuality: 0.85) else { return nil }
 
         do {
             try jpegData.write(to: fileURL, options: .atomic)
@@ -157,20 +239,31 @@ final class SharedStore {
         let post = LocketPost(
             id: id,
             imageFileName: fileName,
+            remoteImageURL: remoteImageURL,
             caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
             captionStyle: style,
             voiceFileName: savedAudioName,
             voiceDuration: voiceDuration,
             stickerEmoji: (stickerEmoji?.isEmpty == false) ? stickerEmoji : nil,
             filterName: filterName,
+            authorID: authUserID ?? "local_me",
             authorName: displayName,
+            recipientIDs: recipientIDs,
             createdAt: Date()
         )
 
         var posts = loadPosts()
+        posts.removeAll { $0.id == id }
         posts.insert(post, at: 0)
         savePosts(posts)
         return post
+    }
+
+    func cacheRemoteImage(data: Data, fileName: String) {
+        let fileURL = imagesFolderURL.appendingPathComponent(fileName)
+        if !FileManager.default.fileExists(atPath: fileURL.path) {
+            try? data.write(to: fileURL, options: .atomic)
+        }
     }
 
     func deletePost(_ post: LocketPost) {

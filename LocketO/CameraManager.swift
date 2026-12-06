@@ -5,6 +5,7 @@
 // ============================================================
 
 import AVFoundation
+import AudioToolbox
 import SwiftUI
 import UIKit
 
@@ -247,6 +248,9 @@ final class CameraManager: NSObject, ObservableObject {
 }
 
 extension CameraManager: AVCapturePhotoCaptureDelegate {
+    func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
+        AudioServicesDisposeSystemSoundID(1108)
+    }
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         guard error == nil, let data = photo.fileDataRepresentation(), var image = UIImage(data: data) else { return }
         image = image.fixedOrientation().croppedToSquare()

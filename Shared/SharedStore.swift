@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V15 Centered History & Silky Smooth Scroll
+//  Locket O — V16 Butter-Smooth 120Hz History Paging
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -48,14 +48,18 @@ final class SharedStore {
         return Set(arr)
     }
 
+    private let seenQueue = DispatchQueue(label: "com.camtu.locketo.seen.queue", qos: .utility)
+
     func markPostAsSeen(_ postID: UUID) {
-        var current = loadSeenPostIDs()
         let key = postID.uuidString
-        if !current.contains(key) {
-            current.insert(key)
-            // Cap stored IDs to last 500 to stay lightweight
-            let trimmed = Array(current.prefix(500))
-            userDefaults.set(trimmed, forKey: seenPostsKey)
+        seenQueue.async { [weak self] in
+            guard let self else { return }
+            var current = self.loadSeenPostIDs()
+            if !current.contains(key) {
+                current.insert(key)
+                let trimmed = Array(current.prefix(500))
+                self.userDefaults.set(trimmed, forKey: self.seenPostsKey)
+            }
         }
     }
 

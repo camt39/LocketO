@@ -22,6 +22,10 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 @camtu. Locket O Widget.</string>
+    <key>ALTAppGroups</key>
+    <array>
+        <string>group.com.camtu.locketo</string>
+    </array>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key>

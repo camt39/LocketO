@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
+//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -285,7 +285,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("13.0.0 • \(AppSignature.editionTag)")
+                        Text("14.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                     }

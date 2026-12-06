@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
+//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -81,36 +81,130 @@ final class SharedStore {
         return dir
     }
 
+    private let ptbMemoryCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 80
+        return c
+    }()
+
+    private let ptbThumbCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 180
+        return c
+    }()
+
+    private lazy var ptbSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.httpMaximumConnectionsPerHost = 8
+        cfg.requestCachePolicy = .returnCacheDataElseLoad
+        cfg.urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 150 * 1024 * 1024, diskPath: "locketo_ptb_urlcache")
+        return URLSession(configuration: cfg)
+    }()
+
     func loadOrDownloadPTBFrame(frame: RemotePTBFrame) async -> UIImage? {
+        if let mem = ptbMemoryCache.object(forKey: frame.id as NSString) {
+            return mem
+        }
         let fileURL = ptbFramesFolderURL.appendingPathComponent("\(frame.id).png")
         if let data = try? Data(contentsOf: fileURL), let img = UIImage(data: data) {
+            ptbMemoryCache.setObject(img, forKey: frame.id as NSString)
             return img
         }
         guard let url = URL(string: frame.imageURL) else { return nil }
         do {
-            let (data, resp) = try await URLSession.shared.data(from: url)
+            let (data, resp) = try await ptbSession.data(from: url)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard code >= 200 && code < 300, let img = UIImage(data: data) else { return nil }
             try? data.write(to: fileURL, options: .atomic)
+            ptbMemoryCache.setObject(img, forKey: frame.id as NSString)
             return img
         } catch {
             return nil
         }
     }
 
-    func loadCachedPTBFrame(id: String) -> UIImage? {
-        let fileURL = ptbFramesFolderURL.appendingPathComponent("\(id).png")
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return UIImage(data: data)
+    func loadCachedPTBThumb(id: String) -> UIImage? {
+        if let mem = ptbThumbCache.object(forKey: id as NSString) {
+            return mem
+        }
+        return nil
     }
 
-    var appGroupID: String {
-        if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String],
-           let first = altGroups.first, !first.isEmpty {
-            return first
+    func loadOrDownloadPTBThumb(frame: RemotePTBFrame) async -> UIImage? {
+        if let mem = ptbThumbCache.object(forKey: frame.id as NSString) {
+            return mem
         }
-        return "group.com.camtu.locketo"
+        let thumbURL = ptbFramesFolderURL.appendingPathComponent("\(frame.id)_thumb.png")
+        if let data = try? Data(contentsOf: thumbURL), let img = UIImage(data: data) {
+            ptbThumbCache.setObject(img, forKey: frame.id as NSString)
+            return img
+        }
+        guard let full = await loadOrDownloadPTBFrame(frame: frame) else { return nil }
+        let thumb = full.resized(maxDimension: 260)
+        if let pngData = thumb.pngData() {
+            try? pngData.write(to: thumbURL, options: .atomic)
+        }
+        ptbThumbCache.setObject(thumb, forKey: frame.id as NSString)
+        return thumb
     }
+
+    func loadCachedPTBFrame(id: String) -> UIImage? {
+        if let mem = ptbMemoryCache.object(forKey: id as NSString) {
+            return mem
+        }
+        let fileURL = ptbFramesFolderURL.appendingPathComponent("\(id).png")
+        guard let data = try? Data(contentsOf: fileURL), let img = UIImage(data: data) else { return nil }
+        ptbMemoryCache.setObject(img, forKey: id as NSString)
+        return img
+    }
+
+    private lazy var resolvedAppGroupID: String = {
+        var candidates: [String] = []
+
+        // 1. ALTAppGroups in current bundle Info.plist
+        if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] {
+            candidates.append(contentsOf: altGroups.filter { !$0.isEmpty })
+        }
+
+        // 2. If running inside Widget Extension (.appex), also read parent LocketO.app/Info.plist ALTAppGroups!
+        if Bundle.main.bundleURL.pathExtension == "appex" {
+            let parentAppURL = Bundle.main.bundleURL
+                .deletingLastPathComponent() // PlugIns
+                .deletingLastPathComponent() // LocketO.app
+            let parentPlistURL = parentAppURL.appendingPathComponent("Info.plist")
+            if let dict = NSDictionary(contentsOf: parentPlistURL),
+               let parentAlt = dict["ALTAppGroups"] as? [String] {
+                candidates.append(contentsOf: parentAlt.filter { !$0.isEmpty })
+            }
+        }
+
+        // 3. Derive SideStore/AltStore Team-suffixed group from Bundle Identifier (e.g. com.camtu.locketo.TEAMID[.widget])
+        if let bid = Bundle.main.bundleIdentifier {
+            let cleanBID = bid.hasSuffix(".widget") ? String(bid.dropLast(".widget".count)) : bid
+            candidates.append("group.\(cleanBID)")
+            if cleanBID.hasPrefix("com.camtu.locketo.") {
+                let teamSuffix = String(cleanBID.dropFirst("com.camtu.locketo.".count))
+                if !teamSuffix.isEmpty {
+                    candidates.append("group.com.camtu.locketo.\(teamSuffix)")
+                }
+            }
+        }
+
+        // 4. Default base group
+        candidates.append("group.com.camtu.locketo")
+
+        // Pick the FIRST group ID that iOS actually grants a shared container URL for!
+        var seen = Set<String>()
+        for gid in candidates where !seen.contains(gid) {
+            seen.insert(gid)
+            if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: gid) != nil {
+                return gid
+            }
+        }
+        return candidates.first ?? "group.com.camtu.locketo"
+    }()
+
+    var appGroupID: String { resolvedAppGroupID }
 
     var containerURL: URL {
         if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
+//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -889,6 +889,20 @@ enum WidgetFrameMode: String, Codable, CaseIterable, Identifiable {
 }
 
 extension Date {
+    func compactTimeAgo() -> String {
+        let diff = Int(Date().timeIntervalSince(self))
+        if diff < 60 { return "vừa xong" }
+        let mins = diff / 60
+        if mins < 60 { return "\(mins)p" }
+        let hours = mins / 60
+        if hours < 24 { return "\(hours)g" }
+        let days = hours / 24
+        if days < 7 { return "\(days)n" }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "dd/MM"
+        return fmt.string(from: self)
+    }
+
     func shortTimeAgo() -> String {
         let diff = Int(Date().timeIntervalSince(self))
         if diff < 60 { return "Vừa xong" }

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
+//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -40,9 +40,9 @@ struct LocketTimelineProvider: TimelineProvider {
             chosenPost = posts.first
         }
 
-        let img = chosenPost.flatMap { SharedStore.shared.loadImage(fileName: $0.imageFileName) }
+        let img = chosenPost.flatMap { SharedStore.shared.loadImage(fileName: $0.imageFileName)?.resized(maxDimension: 640) }
         let mode = SharedStore.shared.widgetFrameMode
-        let frameImg = (mode == .customPNG) ? SharedStore.shared.loadCustomFrameImage() : nil
+        let frameImg = (mode == .customPNG) ? SharedStore.shared.loadCustomFrameImage()?.resized(maxDimension: 640) : nil
         return LocketWidgetEntry(date: Date(), post: chosenPost, image: img, frameMode: mode, customFrameImage: frameImg)
     }
 }

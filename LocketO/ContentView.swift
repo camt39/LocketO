@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
+//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -18,7 +18,11 @@ struct ContentView: View {
     @State private var activePageID: String? = "camera"
     @State private var seenPostIDs: Set<String> = SharedStore.shared.loadSeenPostIDs()
 
+    // nil = Mọi người | "__me__" = Bạn | friend.id = 1 người bạn cụ thể
     @State private var selectedFriendFilterID: String? = nil
+    @State private var showHistoryFilterMenu: Bool = false
+    @State private var historyReplyText: String = ""
+    @State private var activityPostForSheet: LocketPost? = nil
     @State private var selectedRecipientIDs: Set<String> = []
 
     // Dynamic Full-App Theme State
@@ -91,7 +95,19 @@ struct ContentView: View {
 
     private var filteredPosts: [LocketPost] {
         guard let filterID = selectedFriendFilterID else { return posts }
-        return posts.filter { $0.authorID == filterID || $0.recipientIDs.contains(filterID) }
+        if filterID == "__me__" {
+            return posts.filter { SharedStore.shared.isMyOwnPost($0) }
+        }
+        return posts.filter { $0.authorID == filterID }
+    }
+
+    private var currentActiveFeedPost: LocketPost? {
+        guard let idStr = activePageID, idStr != "camera", idStr != "empty_feed" else { return nil }
+        return filteredPosts.first { $0.id.uuidString == idStr }
+    }
+
+    private var isViewingHistoryFeed: Bool {
+        selectedTab == 1 && !isEditingCapture && activePageID != "camera"
     }
 
     var body: some View {
@@ -148,7 +164,7 @@ struct ContentView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea(edges: .bottom)
 
-            // ONE SHARED PERSISTENT FLOATING BOTTOM DOCK across Kỷ niệm <-> Camera <-> Bạn bè!
+            // ONE SHARED PERSISTENT FLOATING BOTTOM DOCK across Kỷ niệm <-> Camera <-> Tin nhắn!
             if !isEditingCapture && (selectedTab != 1 || activePageID == "camera") {
                 VStack {
                     Spacer()
@@ -157,6 +173,44 @@ struct ContentView: View {
                 }
                 .zIndex(5)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            // STICKY LOCKET-STYLE HISTORY HEADER + FILTER DROPDOWN + STICKY BOTTOM BAR!
+            if isViewingHistoryFeed {
+                VStack(spacing: 0) {
+                    stickyHistoryTopBar
+                        .frame(height: 44)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 4)
+
+                    Spacer()
+
+                    if let post = currentActiveFeedPost {
+                        stickyHistoryBottomArea(for: post)
+                    } else {
+                        stickyHistoryDockRow(for: nil)
+                            .padding(.bottom, 10)
+                    }
+                }
+                .zIndex(6)
+
+                if showHistoryFilterMenu {
+                    ZStack(alignment: .top) {
+                        Color.black.opacity(0.45)
+                            .ignoresSafeArea()
+                            .onTapGesture {
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    showHistoryFilterMenu = false
+                                }
+                            }
+
+                        historyFilterDropdownCard
+                            .padding(.top, 58)
+                            .padding(.horizontal, 44)
+                            .transition(.scale(scale: 0.94, anchor: .top).combined(with: .opacity))
+                    }
+                    .zIndex(8)
+                }
             }
 
             if isEditingCapture {
@@ -250,6 +304,11 @@ struct ContentView: View {
         .sheet(isPresented: $showCaptionSheet) {
             captionPickerSheet
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $activityPostForSheet) { post in
+            postActivitySheet(for: post)
+                .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
         }
     }
@@ -478,10 +537,10 @@ struct ContentView: View {
                                     .allowsHitTesting(false)
                             }
                         }
-                } else {
+                } else if let errMsg = camera.errorMessage {
                     VStack(spacing: 10) {
-                        Image(systemName: "camera.fill").font(.system(size: 36)).foregroundColor(.gray)
-                        Text(camera.errorMessage ?? "Đang khởi động camera...")
+                        Image(systemName: "camera.fill").font(.system(size: 34)).foregroundColor(.gray)
+                        Text(errMsg)
                             .font(.system(size: 14, design: .rounded))
                             .foregroundColor(.gray)
                             .multilineTextAlignment(.center)
@@ -489,6 +548,9 @@ struct ContentView: View {
                     }
                     .frame(width: side, height: side)
                     .background(Color(hex: "#161618"))
+                } else {
+                    Color.black.opacity(0.45)
+                        .frame(width: side, height: side)
                 }
 
                 VStack {
@@ -966,33 +1028,13 @@ struct ContentView: View {
 
     private var emptyFeedPage: some View {
         VStack(spacing: 16) {
-            HStack {
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
-                } label: {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 42, height: 42)
-                        .background(Color.black.opacity(0.3))
-                        .clipShape(Circle())
-                }
-                Spacer()
-                Text("Bảng tin Locket O")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                Spacer()
-                Color.clear.frame(width: 42, height: 42)
-            }
-            .padding(.top, 8)
-
             Spacer()
 
             Image(systemName: "sparkles").font(.system(size: 46)).foregroundColor(accentColor)
             Text("Chưa có ảnh hay video nào")
                 .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
-            Text("Vuốt xuống để về Camera — chạm chụp ảnh hoặc nhấn giữ nút tròn để quay video!")
+            Text("Vuốt xuống hoặc chạm nút tròn bên dưới để về Camera chụp ảnh!")
                 .font(.system(size: 14, design: .rounded))
                 .foregroundColor(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
@@ -1013,71 +1055,24 @@ struct ContentView: View {
             Spacer()
         }
         .padding(.horizontal, 16)
+        .padding(.top, 56)
+        .padding(.bottom, 90)
     }
 
     @ViewBuilder
     private func feedPostPage(_ post: LocketPost) -> some View {
         let isThisPageVisible = (selectedTab == 1 && activePageID == post.id.uuidString && !isEditingCapture)
+        let isMine = SharedStore.shared.isMyOwnPost(post)
         let resolvedBadge: ProfileBadge = {
-            if SharedStore.shared.isMyOwnPost(post) {
-                return currentProfileBadge
-            }
-            if let bid = post.authorBadgeID, let b = ProfileBadge(rawValue: bid) {
-                return b
-            }
+            if isMine { return currentProfileBadge }
+            if let bid = post.authorBadgeID, let b = ProfileBadge(rawValue: bid) { return b }
             return .none
         }()
+        let friendProfile = cloud.friends.first { $0.id == post.authorID }
 
         VStack(spacing: 0) {
-            HStack {
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
-                } label: {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 44, height: 44)
-                        .background(Color.black.opacity(0.28))
-                        .clipShape(Circle())
-                }
-
-                Spacer()
-
-                Menu {
-                    Button("Tất cả bạn bè") { selectedFriendFilterID = nil }
-                    ForEach(cloud.friends) { f in
-                        Button("\(f.avatarEmoji) \(f.displayName)") { selectedFriendFilterID = f.id }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(selectedFriendName).font(.system(size: 15, weight: .bold, design: .rounded))
-                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .background(Color.black.opacity(0.28))
-                    .clipShape(Capsule())
-                }
-
-                Spacer()
-
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { selectedTab = 0 }
-                } label: {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 44, height: 44)
-                        .background(Color.black.opacity(0.28))
-                        .clipShape(Circle())
-                }
-            }
-            .frame(height: 44)
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-
-            Spacer().frame(height: 24)
+            // Exact top clearance matching Camera & Editor (44pt sticky header + 24pt gap = 68pt + 4pt top)
+            Spacer().frame(height: 72)
 
             GeometryReader { geo in
                 let side = geo.size.width
@@ -1160,80 +1155,395 @@ struct ContentView: View {
             .aspectRatio(1, contentMode: .fit)
             .padding(.horizontal, 6)
 
-            HStack(spacing: 6) {
-                Text(post.authorName)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                if resolvedBadge != .none {
-                    ProfileBadgeView(badge: resolvedBadge, size: 14)
-                }
-                Text("•").foregroundColor(.white.opacity(0.6))
-                Text(post.createdAt.shortTimeAgo())
-                    .font(.system(size: 14, design: .rounded))
-                    .foregroundColor(.white.opacity(0.75))
-            }
-            .padding(.top, 14)
-            .padding(.bottom, 12)
+            // Author & Time row directly beneath the photo (matching Locket!)
+            HStack(spacing: 7) {
+                if isMine {
+                    Text("Bạn")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    if resolvedBadge != .none {
+                        ProfileBadgeView(badge: resolvedBadge, size: 15)
+                    }
+                    Text(post.createdAt.compactTimeAgo())
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                } else {
+                    ZStack {
+                        Circle()
+                            .fill(Color.white.opacity(0.14))
+                            .frame(width: 28, height: 28)
+                        Text(friendProfile?.avatarEmoji ?? String(post.authorName.prefix(1)).uppercased())
+                            .font(.system(size: 14, weight: .bold))
+                    }
+                    .overlay(Circle().stroke(accentColor.opacity(0.7), lineWidth: 1))
 
-            HStack(spacing: 10) {
-                ForEach(reactionEmojis, id: \.self) { emoji in
-                    let count = post.reactions[emoji] ?? 0
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        SharedStore.shared.addReaction(emoji: emoji, to: post.id)
-                        posts = SharedStore.shared.loadPosts()
-                        if let updated = posts.first(where: { $0.id == post.id }) {
-                            Task { await cloud.syncReaction(postID: post.id, reactions: updated.reactions) }
+                    Text(friendProfile?.displayName ?? post.authorName)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    if resolvedBadge != .none {
+                        ProfileBadgeView(badge: resolvedBadge, size: 14)
+                    }
+                    Text(post.createdAt.compactTimeAgo())
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+            }
+            .padding(.top, 16)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 148) // Clean clearance above sticky bottom bar
+    }
+
+    // MARK: - STICKY HISTORY HEADER (Fixed while scrolling posts!)
+    private var stickyHistoryTopBar: some View {
+        HStack {
+            Button {
+                showSettingsSheet = true
+            } label: {
+                Image(systemName: "megaphone.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.black.opacity(0.32))
+                    .clipShape(Circle())
+            }
+
+            Spacer()
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                    showHistoryFilterMenu.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(selectedFriendName)
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                    Image(systemName: showHistoryFilterMenu ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 11)
+                .background(Color.black.opacity(0.32))
+                .clipShape(Capsule())
+            }
+
+            Spacer()
+
+            Button {
+                showFriendsAccountSheet = true
+            } label: {
+                UserAvatarView(
+                    image: myAvatarImage,
+                    initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
+                    frameStyle: avatarFrame,
+                    accentColor: accentColor,
+                    size: 44
+                )
+            }
+        }
+    }
+
+    // MARK: - LOCKET-STYLE HISTORY FILTER DROPDOWN (Mọi người / Bạn / Từng bạn bè)
+    private var historyFilterDropdownCard: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                // Option 1: Mọi người
+                historyFilterRow(
+                    title: "Mọi người",
+                    isSelected: selectedFriendFilterID == nil
+                ) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.white.opacity(0.14))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                } action: {
+                    selectHistoryFilter(nil)
+                }
+
+                Divider().background(Color.white.opacity(0.1))
+
+                // Option 2: Bạn (Only your own captured photos!)
+                historyFilterRow(
+                    title: "Bạn",
+                    isSelected: selectedFriendFilterID == "__me__"
+                ) {
+                    UserAvatarView(
+                        image: myAvatarImage,
+                        initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
+                        frameStyle: avatarFrame,
+                        accentColor: accentColor,
+                        size: 34
+                    )
+                } action: {
+                    selectHistoryFilter("__me__")
+                }
+
+                // Option 3+: Individual Friends
+                ForEach(cloud.friends) { friend in
+                    Divider().background(Color.white.opacity(0.1))
+                    historyFilterRow(
+                        title: friend.displayName,
+                        isSelected: selectedFriendFilterID == friend.id
+                    ) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.white.opacity(0.14))
+                                .frame(width: 34, height: 34)
+                            Text(friend.avatarEmoji)
+                                .font(.system(size: 18))
                         }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(emoji).font(.system(size: 18))
-                            if count > 0 {
-                                Text("\(count)")
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                                    .foregroundColor(.white)
+                    } action: {
+                        selectHistoryFilter(friend.id)
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: 360)
+        .background(.ultraThinMaterial)
+        .background(Color.black.opacity(0.55))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+    }
+
+    @ViewBuilder
+    private func historyFilterRow<Leading: View>(
+        title: String,
+        isSelected: Bool,
+        @ViewBuilder leading: () -> Leading,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                leading()
+                Text(title)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(isSelected ? accentColor : .white)
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: isSelected ? "checkmark" : "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(isSelected ? accentColor : .white.opacity(0.45))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func selectHistoryFilter(_ filterID: String?) {
+        selectedFriendFilterID = filterID
+        withAnimation(.easeOut(duration: 0.18)) {
+            showHistoryFilterMenu = false
+        }
+        DispatchQueue.main.async {
+            activePageID = filteredPosts.first?.id.uuidString ?? "empty_feed"
+        }
+    }
+
+    // MARK: - STICKY HISTORY BOTTOM AREA (Own Post -> "✨ Hoạt động" | Friend Post -> "Tin nhắn..." + Emojis)
+    @ViewBuilder
+    private func stickyHistoryBottomArea(for post: LocketPost) -> some View {
+        let isMine = SharedStore.shared.isMyOwnPost(post)
+        let totalReactions = post.reactions.values.reduce(0, +)
+
+        VStack(spacing: 14) {
+            if isMine {
+                // Own post: "✨ Hoạt động" pill with mini viewer/reactor circles
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    activityPostForSheet = post
+                } label: {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                            Text("Hoạt động")
+                                .font(.system(size: 15, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+
+                        if !cloud.friends.isEmpty || totalReactions > 0 {
+                            HStack(spacing: -6) {
+                                ForEach(Array(cloud.friends.prefix(4))) { f in
+                                    Text(f.avatarEmoji)
+                                        .font(.system(size: 13))
+                                        .frame(width: 26, height: 26)
+                                        .background(Color.black.opacity(0.55))
+                                        .clipShape(Circle())
+                                        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                                }
+                                if totalReactions > 0 {
+                                    Text("+\(totalReactions)")
+                                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                        .foregroundColor(.black)
+                                        .frame(width: 26, height: 26)
+                                        .background(accentColor)
+                                        .clipShape(Circle())
+                                }
+                            }
+                        } else {
+                            Text("Chưa có lượt xem")
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial.opacity(0.7))
+                    .background(Color.black.opacity(0.38))
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                }
+            } else {
+                // Friend's post: Locket-style "Tin nhắn..." pill + quick reaction emojis
+                HStack(spacing: 8) {
+                    TextField("Tin nhắn...", text: $historyReplyText)
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundColor(.white)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            sendQuickReply(to: post)
+                        }
+
+                    if !historyReplyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button {
+                            sendQuickReply(to: post)
+                        } label: {
+                            Image(systemName: "paperplane.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.black)
+                                .frame(width: 32, height: 32)
+                                .background(accentColor)
+                                .clipShape(Circle())
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            ForEach(["❤️", "😂", "🔥", "😍"], id: \.self) { emoji in
+                                Button {
+                                    reactToPost(post, emoji: emoji)
+                                } label: {
+                                    Text(emoji).font(.system(size: 22))
+                                }
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.black.opacity(count > 0 ? 0.45 : 0.25))
-                        .clipShape(Capsule())
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.ultraThinMaterial.opacity(0.7))
+                .background(Color.black.opacity(0.38))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .padding(.horizontal, 16)
             }
 
-            Spacer(minLength: 4)
+            stickyHistoryDockRow(for: post)
+                .padding(.bottom, 10)
+        }
+    }
 
-            HStack {
+    @ViewBuilder
+    private func stickyHistoryDockRow(for post: LocketPost?) -> some View {
+        HStack {
+            // Left: Grid 2x2 -> Memories tab
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    selectedTab = 0
+                }
+            } label: {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 48, height: 48)
+                    .background(Color.black.opacity(0.32))
+                    .clipShape(Circle())
+            }
+
+            Spacer()
+
+            // Center Locket-style glass dock: [Calendar] (Camera Shutter) [Chat]
+            HStack(spacing: 16) {
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) { selectedTab = 0 }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        selectedTab = 0
+                    }
                 } label: {
-                    Image(systemName: "square.grid.3x3.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.white)
-                        .frame(width: 48, height: 48)
-                        .background(Color.black.opacity(0.3))
-                        .clipShape(Circle())
+                    Image(systemName: "calendar")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 40, height: 40)
                 }
 
-                Spacer()
-
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                        activePageID = "camera"
+                    }
                 } label: {
                     ZStack {
-                        Circle().stroke(accentColor, lineWidth: 3.5).frame(width: 58, height: 58)
-                        Circle().fill(Color.white).frame(width: 46, height: 46)
+                        Circle()
+                            .stroke(accentColor, lineWidth: 3.5)
+                            .frame(width: 48, height: 48)
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 38, height: 38)
                     }
                 }
 
-                Spacer()
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        selectedTab = 2
+                    }
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "message.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.7))
+                        if cloud.incomingRequests.count > 0 {
+                            Text("\(cloud.incomingRequests.count)")
+                                .font(.system(size: 10, weight: .heavy))
+                                .foregroundColor(.black)
+                                .frame(width: 17, height: 17)
+                                .background(accentColor)
+                                .clipShape(Circle())
+                                .offset(x: 9, y: -7)
+                        }
+                    }
+                    .frame(width: 40, height: 40)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(.ultraThinMaterial.opacity(0.65))
+            .background(Color.black.opacity(0.32))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
 
+            Spacer()
+
+            // Right: Share / Action menu
+            if let post {
                 Menu {
                     Button {
                         SharedStore.shared.pinToWidget(post)
                         posts = SharedStore.shared.loadPosts()
-                        showToast("Đã ghim lên Widget ✨")
+                        showToast("Đã đặt làm ảnh Widget ✨")
                     } label: { Label("Đặt làm ảnh Widget", systemImage: "pin.fill") }
 
                     Button {
@@ -1250,28 +1560,137 @@ struct ContentView: View {
                     Button(role: .destructive) {
                         SharedStore.shared.deletePost(post)
                         posts = SharedStore.shared.loadPosts()
-                        if posts.isEmpty { activePageID = "camera" }
+                        if filteredPosts.isEmpty { activePageID = "camera" }
                     } label: { Label("Xóa bài này", systemImage: "trash") }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 20, weight: .bold))
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(width: 48, height: 48)
-                        .background(Color.black.opacity(0.3))
+                        .background(Color.black.opacity(0.32))
                         .clipShape(Circle())
                 }
+            } else {
+                Color.clear.frame(width: 48, height: 48)
             }
-            .padding(.horizontal, 32)
-            .padding(.bottom, 26)
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private func reactToPost(_ post: LocketPost, emoji: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        SharedStore.shared.addReaction(emoji: emoji, to: post.id)
+        posts = SharedStore.shared.loadPosts()
+        showToast("Đã thả \(emoji)")
+        if let updated = posts.first(where: { $0.id == post.id }) {
+            Task { await cloud.syncReaction(postID: post.id, reactions: updated.reactions) }
         }
     }
 
-    private var selectedFriendName: String {
-        if let fid = selectedFriendFilterID,
-           let f = cloud.friends.first(where: { $0.id == fid }) {
-            return "\(f.avatarEmoji) \(f.displayName)"
+    private func sendQuickReply(to post: LocketPost) {
+        let trimmed = historyReplyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        historyReplyText = ""
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if let friendID = post.authorID, friendID != "local_me" {
+            Task {
+                _ = await cloud.sendMessage(to: friendID, text: trimmed)
+                showToast("Đã gửi tin nhắn 💌")
+            }
+        } else {
+            showToast("Đã gửi phản hồi 💬")
         }
-        return "Tất cả bạn bè"
+    }
+
+    // MARK: - ACTIVITY SHEET FOR OWN POST (Ai đã xem & tương tác)
+    @ViewBuilder
+    private func postActivitySheet(for post: LocketPost) -> some View {
+        let totalReactions = post.reactions.values.reduce(0, +)
+        NavigationView {
+            List {
+                Section("Tương tác cảm xúc (\(totalReactions))") {
+                    if post.reactions.isEmpty {
+                        Text("Chưa có ai thả cảm xúc cho ảnh này.")
+                            .font(.footnote)
+                            .foregroundColor(.white.opacity(0.7))
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(post.reactions.sorted(by: { $0.value > $1.value }), id: \.key) { emoji, count in
+                                    HStack(spacing: 5) {
+                                        Text(emoji).font(.system(size: 20))
+                                        Text("\(count)")
+                                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                                            .foregroundColor(.white)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(Color.white.opacity(0.12))
+                                    .clipShape(Capsule())
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+                .listRowBackground(Color.black.opacity(0.28))
+
+                Section("Đã gửi đến (\(post.recipientIDs.isEmpty ? cloud.friends.count : post.recipientIDs.count) bạn bè)") {
+                    if cloud.friends.isEmpty {
+                        Text("Chỉ mình bạn xem (chưa kết bạn trên Locket O).")
+                            .font(.footnote)
+                            .foregroundColor(.white.opacity(0.7))
+                    } else {
+                        let visibleFriends = post.recipientIDs.isEmpty
+                            ? cloud.friends
+                            : cloud.friends.filter { post.recipientIDs.contains($0.id) }
+                        ForEach(visibleFriends) { f in
+                            HStack(spacing: 12) {
+                                Text(f.avatarEmoji)
+                                    .font(.title3)
+                                    .frame(width: 36, height: 36)
+                                    .background(Color.white.opacity(0.1))
+                                    .clipShape(Circle())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(f.displayName).fontWeight(.semibold).foregroundColor(.white)
+                                    Text("@\(f.friendCode)").font(.caption).foregroundColor(.white.opacity(0.65))
+                                }
+                                Spacer()
+                                Image(systemName: "eye.fill")
+                                    .font(.caption)
+                                    .foregroundColor(accentColor)
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Color.black.opacity(0.28))
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(
+                LinearGradient(colors: currentTheme.bgHexColors.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            )
+            .navigationTitle("Hoạt động")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Đóng") { activityPostForSheet = nil }
+                        .foregroundColor(accentColor)
+                        .fontWeight(.bold)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var selectedFriendName: String {
+        guard let fid = selectedFriendFilterID else { return "Mọi người" }
+        if fid == "__me__" { return "Bạn" }
+        if let f = cloud.friends.first(where: { $0.id == fid }) {
+            return f.displayName
+        }
+        return "Mọi người"
     }
 
     private var recipientPickerBar: some View {
@@ -1503,18 +1922,7 @@ struct ContentView: View {
                                                 startPoint: .topLeading,
                                                 endPoint: .bottomTrailing
                                             )
-                                            AsyncImage(url: URL(string: frame.imageURL)) { phase in
-                                                switch phase {
-                                                case .success(let image):
-                                                    image
-                                                        .resizable()
-                                                        .scaledToFill()
-                                                default:
-                                                    Image(systemName: "photo.on.rectangle")
-                                                        .font(.system(size: 22))
-                                                        .foregroundColor(.white.opacity(0.6))
-                                                }
-                                            }
+                                            CachedPTBThumbView(frame: frame)
                                         }
                                         .aspectRatio(1, contentMode: .fit)
                                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1828,6 +2236,30 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             withAnimation(.easeOut(duration: 0.2)) {
                 if toastMessage == text { toastMessage = nil }
+            }
+        }
+    }
+}
+
+// MARK: - Instant Memory + Disk Cached Photobooth Thumbnail View (Zero Re-download!)
+struct CachedPTBThumbView: View {
+    let frame: RemotePTBFrame
+    @State private var uiImage: UIImage? = nil
+
+    var body: some View {
+        Group {
+            if let img = uiImage ?? SharedStore.shared.loadCachedPTBThumb(id: frame.id) {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ProgressView()
+                    .tint(.white.opacity(0.65))
+            }
+        }
+        .task(id: frame.id) {
+            if uiImage == nil {
+                uiImage = await SharedStore.shared.loadOrDownloadPTBThumb(frame: frame)
             }
         }
     }

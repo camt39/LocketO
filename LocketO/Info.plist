@@ -25,7 +25,11 @@
     <key>LocketOAuthor</key>
     <string>@camtu</string>
     <key>LocketOSignature</key>
-    <string>LOCKET-O-V13-CHAT-AVATAR-2026</string>
+    <string>LOCKET-O-V14-STICKY-WIDGET-2026</string>
+    <key>ALTAppGroups</key>
+    <array>
+        <string>group.com.camtu.locketo</string>
+    </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSCameraUsageDescription</key>

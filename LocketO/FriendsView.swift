@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
+//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -22,7 +22,56 @@ struct FriendsView: View {
     @State private var feedbackText: String?
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            // Custom transparent header matching HistoryView & Camera topBar (eliminates opaque black NavigationStack bar!)
+            HStack {
+                if let onBackToCamera {
+                    Button {
+                        onBackToCamera()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 14, weight: .bold))
+                            Text("Camera")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        }
+                        .foregroundColor(accentColor)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.28))
+                        .clipShape(Capsule())
+                    }
+                } else {
+                    Color.clear.frame(width: 80, height: 36)
+                }
+
+                Spacer()
+
+                Text("Bạn bè & Tài khoản")
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+
+                Spacer()
+
+                if let onOpenSettings {
+                    Button {
+                        onOpenSettings()
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 40, height: 40)
+                            .background(Color.black.opacity(0.28))
+                            .clipShape(Circle())
+                    }
+                } else {
+                    Color.clear.frame(width: 40, height: 40)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 8)
+
             List {
                 Section("Tài khoản Locket O (Đăng nhập nhiều máy)") {
                     if !SharedStore.shared.isCloudConfigured {
@@ -128,7 +177,7 @@ struct FriendsView: View {
                         .foregroundColor(.white.opacity(0.75))
                     }
                 }
-                .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
+                .listRowBackground(Color.black.opacity(0.24))
 
                 Section("Kết bạn bằng @username") {
                     HStack {
@@ -159,7 +208,7 @@ struct FriendsView: View {
                             .foregroundColor(accentColor)
                     }
                 }
-                .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
+                .listRowBackground(Color.black.opacity(0.24))
 
                 if !cloud.incomingRequests.isEmpty {
                     Section("Lời mời kết bạn (\(cloud.incomingRequests.count))") {
@@ -187,7 +236,7 @@ struct FriendsView: View {
                             }
                         }
                     }
-                    .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
+                    .listRowBackground(Color.black.opacity(0.24))
                 }
 
                 Section("Danh sách bạn bè (\(cloud.friends.count))") {
@@ -225,35 +274,19 @@ struct FriendsView: View {
                         }
                     }
                 }
-                .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
+                .listRowBackground(Color.black.opacity(0.24))
             }
+            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Color.clear)
             .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 74)
-            }
-            .navigationTitle("Bạn bè & Tài khoản")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let onBackToCamera {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button {
-                            onBackToCamera()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "chevron.left")
-                                Text("Camera")
-                            }
-                            .foregroundColor(accentColor)
-                            .fontWeight(.semibold)
-                        }
-                    }
-                }
+                Color.clear.frame(height: 80)
             }
             .task {
                 if cloud.isCloudReady { await cloud.refreshFriends() }
             }
         }
+        .background(Color.clear)
         .preferredColorScheme(.dark)
     }
 }

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
+//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -15,15 +15,29 @@ struct HistoryView: View {
     var onSelectPost: (UUID) -> Void
 
     @State private var showSimpleGrid: Bool = false
-    @State private var displayedMonth: Date = Date()
 
     private let calendar = Calendar.current
 
-    private var monthTitle: String {
+    private func monthTitle(for date: Date) -> String {
         let fmt = DateFormatter()
         fmt.locale = Locale(identifier: "vi_VN")
         fmt.dateFormat = "'tháng' M yyyy"
-        return fmt.string(from: displayedMonth)
+        return fmt.string(from: date)
+    }
+
+    /// Always shows at least previous month (e.g. tháng 11) + current month (e.g. tháng 12), plus any older months with posts!
+    private var timelineMonths: [Date] {
+        let now = Date()
+        let currentStart = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        let prevMonth = calendar.date(byAdding: .month, value: -1, to: currentStart) ?? currentStart
+
+        var monthStarts: Set<Date> = [prevMonth, currentStart]
+        for post in posts {
+            if let mStart = calendar.date(from: calendar.dateComponents([.year, .month], from: post.createdAt)) {
+                monthStarts.insert(mStart)
+            }
+        }
+        return monthStarts.sorted() // Chronological: older month on top -> current month at bottom
     }
 
     private var currentStreakDays: Int {
@@ -51,9 +65,9 @@ struct HistoryView: View {
         posts.first { calendar.isDate($0.createdAt, inSameDayAs: date) }
     }
 
-    private var daysInDisplayedMonth: [Date?] {
-        guard let interval = calendar.dateInterval(of: .month, for: displayedMonth),
-              let range = calendar.range(of: .day, in: .month, for: displayedMonth) else {
+    private func daysInMonth(_ monthStart: Date) -> [Date?] {
+        guard let interval = calendar.dateInterval(of: .month, for: monthStart),
+              let range = calendar.range(of: .day, in: .month, for: monthStart) else {
             return []
         }
         let firstWeekday = calendar.component(.weekday, from: interval.start)
@@ -69,7 +83,6 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header aligned cleanly right below the iPhone notch/Dynamic Island
             HStack {
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { showSimpleGrid.toggle() }
@@ -144,109 +157,101 @@ struct HistoryView: View {
             .padding(.vertical, 10)
             .background(Color.black.opacity(0.28))
             .clipShape(Capsule())
-            .padding(.bottom, 82) // Reserve exact room for the shared floating bottom dock
+            .padding(.bottom, 84)
         }
         .background(Color.clear)
         .preferredColorScheme(.dark)
     }
 
     private var memoriesCalendarScroll: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 12) {
-                if !posts.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        LazyVGrid(
-                            columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7),
-                            spacing: 7
-                        ) {
-                            ForEach(Array(posts.prefix(21))) { post in
-                                thumbnailCell(post: post, cornerRadius: 10)
-                                    .onTapGesture { onSelectPost(post.id) }
-                            }
-                        }
-                    }
-                    .padding(14)
-                    .background(Color.black.opacity(0.24))
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                }
+        let months = timelineMonths
+        return ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 12) {
+                    ForEach(Array(months.enumerated()), id: \.element) { index, monthStart in
+                        monthCalendarCard(for: monthStart)
+                            .id(monthStart)
 
-                Text("⋮")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.white.opacity(0.32))
-
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(monthTitle)
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                        Spacer()
-                        HStack(spacing: 14) {
-                            Button {
-                                if let prev = calendar.date(byAdding: .month, value: -1, to: displayedMonth) {
-                                    displayedMonth = prev
-                                }
-                            } label: {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.8))
-                            }
-                            Button {
-                                if let next = calendar.date(byAdding: .month, value: 1, to: displayedMonth) {
-                                    displayedMonth = next
-                                }
-                            } label: {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.8))
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 4)
-
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7),
-                        spacing: 7
-                    ) {
-                        ForEach(Array(daysInDisplayedMonth.enumerated()), id: \.offset) { _, dateOpt in
-                            if let date = dateOpt {
-                                if let post = postForDay(date) {
-                                    thumbnailCell(post: post, cornerRadius: 11)
-                                        .onTapGesture { onSelectPost(post.id) }
-                                } else if calendar.isDateInToday(date) {
-                                    Button {
-                                        onBackToCamera?()
-                                    } label: {
-                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                            .fill(Color.white.opacity(0.08))
-                                            .aspectRatio(1, contentMode: .fit)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                                    .stroke(accentColor, lineWidth: 2)
-                                            )
-                                            .overlay(
-                                                Image(systemName: "plus")
-                                                    .font(.system(size: 18, weight: .bold))
-                                                    .foregroundColor(.white)
-                                            )
-                                    }
-                                } else {
-                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                        .fill(Color.white.opacity(0.08))
-                                        .aspectRatio(1, contentMode: .fit)
-                                }
-                            } else {
-                                Color.clear.aspectRatio(1, contentMode: .fit)
-                            }
+                        if index < months.count - 1 {
+                            Text("⋮")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(.white.opacity(0.32))
                         }
                     }
                 }
-                .padding(14)
-                .background(Color.black.opacity(0.24))
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .onAppear {
+                if let latest = months.last {
+                    proxy.scrollTo(latest, anchor: .bottom)
+                }
+            }
         }
+    }
+
+    @ViewBuilder
+    private func monthCalendarCard(for monthStart: Date) -> some View {
+        let countInMonth = posts.filter { calendar.isDate($0.createdAt, equalTo: monthStart, toGranularity: .month) }.count
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(monthTitle(for: monthStart))
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                Spacer()
+                if countInMonth > 0 {
+                    Text("\(countInMonth) ảnh")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundColor(accentColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 4)
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7),
+                spacing: 7
+            ) {
+                ForEach(Array(daysInMonth(monthStart).enumerated()), id: \.offset) { _, dateOpt in
+                    if let date = dateOpt {
+                        if let post = postForDay(date) {
+                            thumbnailCell(post: post, cornerRadius: 11)
+                                .onTapGesture { onSelectPost(post.id) }
+                        } else if calendar.isDateInToday(date) {
+                            Button {
+                                onBackToCamera?()
+                            } label: {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(Color.white.opacity(0.08))
+                                    .aspectRatio(1, contentMode: .fit)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .stroke(accentColor, lineWidth: 2)
+                                    )
+                                    .overlay(
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 18, weight: .bold))
+                                            .foregroundColor(.white)
+                                    )
+                            }
+                        } else {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                                .aspectRatio(1, contentMode: .fit)
+                        }
+                    } else {
+                        Color.clear.aspectRatio(1, contentMode: .fit)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(Color.black.opacity(0.24))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     @ViewBuilder

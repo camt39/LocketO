@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
+//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -151,7 +151,7 @@ struct ContentView: View {
                 VStack {
                     Spacer()
                     sharedFloatingBottomDock
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 10)
                 }
                 .zIndex(5)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -332,21 +332,35 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
-    // MARK: - PAGE 0: CAMERA LAYOUT (Snug right below iPhone notch/Dynamic Island!)
+    // MARK: - PAGE 0: CAMERA LAYOUT (Wide viewfinder, raised shutter, History centered cleanly above dock!)
     private var cameraPage: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             topBar
-            Spacer(minLength: 4)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+
+            Spacer(minLength: 10)
+
             liveCameraViewfinder
-            if ptbLayout != .single { ptbProgressBar }
-            Spacer(minLength: 4)
+                .padding(.horizontal, 6) // Wider near edge-to-edge viewfinder reduces side & vertical gaps!
+
+            if ptbLayout != .single {
+                ptbProgressBar
+                    .padding(.top, 10)
+            }
+
+            Spacer(minLength: 12)
+
             cameraBottomControls
+                .padding(.horizontal, 16)
+
+            Spacer(minLength: 10)
+
             historyPillRow
-                .padding(.top, 2)
+
+            Spacer(minLength: 10)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 86) // Clean clearance above shared persistent floating dock
+        .padding(.bottom, 74) // Exact clearance above shared floating bottom dock
     }
 
     private var topBar: some View {

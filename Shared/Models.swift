@@ -1,11 +1,94 @@
 // ============================================================
-//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
+//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
 
 import Foundation
 import SwiftUI
+
+enum ProfileBadge: String, Codable, CaseIterable, Identifiable {
+    case none = "none"
+    case goldCrown = "gold_crown"
+    case verifiedBlue = "verified_blue"
+    case verifiedGold = "verified_gold"
+    case verifiedPink = "verified_pink"
+    case star = "star"
+    case diamond = "diamond"
+    case flame = "flame"
+    case heart = "heart"
+    case ribbon = "ribbon"
+    case sparkle = "sparkle"
+    case butterfly = "butterfly"
+    case blossom = "blossom"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .none: return "Không"
+        case .goldCrown: return "Vương miện"
+        case .verifiedBlue: return "Tích xanh"
+        case .verifiedGold: return "Tích vàng"
+        case .verifiedPink: return "Tích hồng"
+        case .star: return "Ngôi sao"
+        case .diamond: return "Kim cương"
+        case .flame: return "Ngọn lửa"
+        case .heart: return "Trái tim"
+        case .ribbon: return "Nơ hồng"
+        case .sparkle: return "Lấp lánh"
+        case .butterfly: return "Bướm"
+        case .blossom: return "Hoa đào"
+        }
+    }
+
+    var emoji: String? {
+        switch self {
+        case .goldCrown: return "👑"
+        case .star: return "⭐"
+        case .diamond: return "💎"
+        case .flame: return "🔥"
+        case .heart: return "💖"
+        case .ribbon: return "🎀"
+        case .sparkle: return "✨"
+        case .butterfly: return "🦋"
+        case .blossom: return "🌸"
+        case .none, .verifiedBlue, .verifiedGold, .verifiedPink: return nil
+        }
+    }
+
+    var sfSymbol: String? {
+        switch self {
+        case .verifiedBlue, .verifiedGold, .verifiedPink: return "checkmark.seal.fill"
+        default: return nil
+        }
+    }
+
+    var symbolColorHex: String {
+        switch self {
+        case .verifiedBlue: return "#38BDF8"
+        case .verifiedGold: return "#FFB800"
+        case .verifiedPink: return "#F472B6"
+        default: return "#FFFFFF"
+        }
+    }
+}
+
+struct ProfileBadgeView: View {
+    let badge: ProfileBadge
+    var size: CGFloat = 14
+
+    var body: some View {
+        if let sym = badge.sfSymbol {
+            Image(systemName: sym)
+                .font(.system(size: size, weight: .bold))
+                .foregroundColor(Color(hex: badge.symbolColorHex))
+        } else if let emo = badge.emoji {
+            Text(emo)
+                .font(.system(size: size))
+        }
+    }
+}
 
 enum CaptionEffect: String, Codable, CaseIterable, Identifiable {
     case none = "Không"
@@ -567,6 +650,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
     var filterName: String?
     var authorID: String?
     var authorName: String
+    var authorBadgeID: String?
     var recipientIDs: [String]
     var createdAt: Date
     var reactions: [String: Int]
@@ -587,6 +671,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
         filterName: String? = nil,
         authorID: String? = nil,
         authorName: String = "CamTu",
+        authorBadgeID: String? = nil,
         recipientIDs: [String] = [],
         createdAt: Date = Date(),
         reactions: [String: Int] = [:]
@@ -604,6 +689,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
         self.filterName = filterName
         self.authorID = authorID
         self.authorName = authorName
+        self.authorBadgeID = authorBadgeID
         self.recipientIDs = recipientIDs
         self.createdAt = createdAt
         self.reactions = reactions
@@ -611,7 +697,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, imageFileName, videoFileName, videoDuration, remoteImageURL, caption, captionStyle
-        case voiceFileName, voiceDuration, stickerEmoji, filterName, authorID, authorName
+        case voiceFileName, voiceDuration, stickerEmoji, filterName, authorID, authorName, authorBadgeID
         case recipientIDs, createdAt, reactions
     }
 
@@ -630,6 +716,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
         filterName = try c.decodeIfPresent(String.self, forKey: .filterName)
         authorID = try c.decodeIfPresent(String.self, forKey: .authorID)
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? "CamTu"
+        authorBadgeID = try c.decodeIfPresent(String.self, forKey: .authorBadgeID)
         recipientIDs = try c.decodeIfPresent([String].self, forKey: .recipientIDs) ?? []
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         reactions = try c.decodeIfPresent([String: Int].self, forKey: .reactions) ?? [:]

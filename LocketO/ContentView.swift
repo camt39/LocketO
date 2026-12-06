@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
+//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -24,7 +24,7 @@ struct ContentView: View {
     // Dynamic Full-App Theme State
     @State private var currentTheme: CameraTheme = SharedStore.shared.cameraTheme
     @State private var accentColor: Color = Color(hex: SharedStore.shared.cameraTheme.accentHex)
-    @State private var isGoldBadge: Bool = SharedStore.shared.isGoldBadgeEnabled
+    @State private var currentProfileBadge: ProfileBadge = SharedStore.shared.profileBadge
 
     // Unified Shutter State
     @State private var isShutterPressed: Bool = false
@@ -52,7 +52,6 @@ struct ContentView: View {
     @State private var selectedRemotePTB: RemotePTBFrame? = nil
     @State private var isLoadingPTBFrame: Bool = false
     @State private var ptbShots: [UIImage] = []
-    @State private var showWelcomePopup: Bool = !SharedStore.shared.hasSeenWelcomePopup
 
     // Caption & Sticker State
     @State private var captionText: String = ""
@@ -162,16 +161,6 @@ struct ContentView: View {
                     .zIndex(10)
             }
 
-            if showWelcomePopup {
-                GoldWelcomePopupView {
-                    SharedStore.shared.hasSeenWelcomePopup = true
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        showWelcomePopup = false
-                    }
-                }
-                .zIndex(15)
-            }
-
             if let toast = toastMessage {
                 VStack {
                     Text(toast)
@@ -219,9 +208,7 @@ struct ContentView: View {
         .sheet(isPresented: $showSettingsSheet, onDismiss: {
             reloadSettings()
         }) {
-            SettingsView(onShowPopup: {
-                withAnimation(.easeOut(duration: 0.2)) { showWelcomePopup = true }
-            }) { msg in
+            SettingsView { msg in
                 reloadSettings()
                 showToast(msg)
             }
@@ -297,7 +284,7 @@ struct ContentView: View {
     private func reloadSettings() {
         currentTheme = SharedStore.shared.cameraTheme
         accentColor = Color(hex: currentTheme.accentHex)
-        isGoldBadge = SharedStore.shared.isGoldBadgeEnabled
+        currentProfileBadge = SharedStore.shared.profileBadge
     }
 
     // MARK: - TAB 1: VERTICAL PAGING
@@ -332,24 +319,25 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
-    // MARK: - PAGE 0: CAMERA LAYOUT (Wide viewfinder, raised shutter, History centered cleanly above dock!)
+    // MARK: - PAGE 0: CAMERA LAYOUT (Pixel-locked 44pt header + 24pt gap + 6pt-inset square!)
     private var cameraPage: some View {
         VStack(spacing: 0) {
             topBar
+                .frame(height: 44)
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
 
-            Spacer(minLength: 10)
+            Spacer().frame(height: 24)
 
             liveCameraViewfinder
-                .padding(.horizontal, 6) // Wider near edge-to-edge viewfinder reduces side & vertical gaps!
+                .padding(.horizontal, 6)
 
             if ptbLayout != .single {
                 ptbProgressBar
                     .padding(.top, 10)
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 10)
 
             cameraBottomControls
                 .padding(.horizontal, 16)
@@ -360,7 +348,7 @@ struct ContentView: View {
 
             Spacer(minLength: 10)
         }
-        .padding(.bottom, 74) // Exact clearance above shared floating bottom dock
+        .padding(.bottom, 74)
     }
 
     private var topBar: some View {
@@ -749,7 +737,7 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Full-Theme Background!)
+    // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Exact same geometry as Camera & History!)
     private var captureEditorOverlay: some View {
         ZStack {
             LinearGradient(
@@ -759,12 +747,15 @@ struct ContentView: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
                 HStack {
+                    Spacer()
                     Text(previewVideoURL != nil ? "Xem lại Video" : "Gửi đến...")
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                     Spacer()
+                }
+                .overlay(alignment: .trailing) {
                     if previewVideoURL != nil {
                         Text(String(format: "%.1fs", previewVideoDuration))
                             .font(.system(size: 13, weight: .bold, design: .monospaced))
@@ -775,9 +766,11 @@ struct ContentView: View {
                             .clipShape(Capsule())
                     }
                 }
-                .padding(.top, 8)
+                .frame(height: 44)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
 
-                Spacer(minLength: 2)
+                Spacer().frame(height: 24)
 
                 GeometryReader { geo in
                     let side = geo.size.width
@@ -888,11 +881,17 @@ struct ContentView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
                 }
                 .aspectRatio(1, contentMode: .fit)
+                .padding(.horizontal, 6)
 
                 editingQuickBar
-                recipientPickerBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
 
-                Spacer(minLength: 2)
+                recipientPickerBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+
+                Spacer(minLength: 8)
 
                 HStack {
                     Button {
@@ -933,10 +932,9 @@ struct ContentView: View {
                             .clipShape(Circle())
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 28)
+                .padding(.horizontal, 30)
+                .padding(.bottom, 26)
             }
-            .padding(.horizontal, 16)
         }
     }
 
@@ -994,8 +992,17 @@ struct ContentView: View {
     @ViewBuilder
     private func feedPostPage(_ post: LocketPost) -> some View {
         let isThisPageVisible = (selectedTab == 1 && activePageID == post.id.uuidString && !isEditingCapture)
+        let resolvedBadge: ProfileBadge = {
+            if SharedStore.shared.isMyOwnPost(post) {
+                return currentProfileBadge
+            }
+            if let bid = post.authorBadgeID, let b = ProfileBadge(rawValue: bid) {
+                return b
+            }
+            return .none
+        }()
 
-        VStack(spacing: 14) {
+        VStack(spacing: 0) {
             HStack {
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { activePageID = "camera" }
@@ -1003,8 +1010,8 @@ struct ContentView: View {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.white)
-                        .frame(width: 42, height: 42)
-                        .background(Color.black.opacity(0.3))
+                        .frame(width: 44, height: 44)
+                        .background(Color.black.opacity(0.28))
                         .clipShape(Circle())
                 }
 
@@ -1021,9 +1028,9 @@ struct ContentView: View {
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                     }
                     .foregroundColor(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color.black.opacity(0.3))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(Color.black.opacity(0.28))
                     .clipShape(Capsule())
                 }
 
@@ -1035,14 +1042,16 @@ struct ContentView: View {
                     Image(systemName: "square.grid.2x2.fill")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(.white)
-                        .frame(width: 42, height: 42)
-                        .background(Color.black.opacity(0.3))
+                        .frame(width: 44, height: 44)
+                        .background(Color.black.opacity(0.28))
                         .clipShape(Circle())
                 }
             }
-            .padding(.top, 8)
+            .frame(height: 44)
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
 
-            Spacer(minLength: 4)
+            Spacer().frame(height: 24)
 
             GeometryReader { geo in
                 let side = geo.size.width
@@ -1123,16 +1132,22 @@ struct ContentView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
             }
             .aspectRatio(1, contentMode: .fit)
+            .padding(.horizontal, 6)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Text(post.authorName)
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
+                if resolvedBadge != .none {
+                    ProfileBadgeView(badge: resolvedBadge, size: 14)
+                }
                 Text("•").foregroundColor(.white.opacity(0.6))
                 Text(post.createdAt.shortTimeAgo())
                     .font(.system(size: 14, design: .rounded))
                     .foregroundColor(.white.opacity(0.75))
             }
+            .padding(.top, 14)
+            .padding(.bottom, 12)
 
             HStack(spacing: 10) {
                 ForEach(reactionEmojis, id: \.self) { emoji in
@@ -1220,10 +1235,9 @@ struct ContentView: View {
                         .clipShape(Circle())
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 32)
             .padding(.bottom, 26)
         }
-        .padding(.horizontal, 16)
     }
 
     private var selectedFriendName: String {

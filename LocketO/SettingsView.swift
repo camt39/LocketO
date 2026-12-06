@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
+//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -8,18 +8,14 @@ import SwiftUI
 import WidgetKit
 
 struct SettingsView: View {
-    var onShowPopup: (() -> Void)? = nil
     var onSaved: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var displayName: String = SharedStore.shared.displayName
-    @State private var isGoldBadge: Bool = SharedStore.shared.isGoldBadgeEnabled
-    @State private var goldSinceYear: String = SharedStore.shared.goldSinceYear
+    @State private var profileBadge: ProfileBadge = SharedStore.shared.profileBadge
     @State private var cameraTheme: CameraTheme = SharedStore.shared.cameraTheme
     @State private var frameMode: WidgetFrameMode = SharedStore.shared.widgetFrameMode
     @State private var frameURL: String = SharedStore.shared.customWidgetFrameURLString
-    @State private var supabaseURL: String = SharedStore.shared.supabaseURL
-    @State private var supabaseAnon: String = SharedStore.shared.supabaseAnon
     @State private var isDownloadingFrame = false
     @State private var statusText: String?
 
@@ -31,18 +27,70 @@ struct SettingsView: View {
             Form {
                 Section("Hồ sơ & Giao diện toàn ứng dụng") {
                     TextField("Tên hiển thị", text: $displayName)
-                    Toggle("Bật huy hiệu Locket Gold 👑", isOn: $isGoldBadge)
-                    HStack {
-                        Text("Thành viên từ năm (SINCE)")
-                        Spacer()
-                        TextField("2005", text: $goldSinceYear)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.numberPad)
-                            .frame(width: 70)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Huy hiệu hiển thị sau tên")
+                                .font(.subheadline)
+                            Spacer()
+                            HStack(spacing: 4) {
+                                Text(displayName.isEmpty ? AppSignature.authorName : displayName)
+                                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                                if profileBadge != .none {
+                                    ProfileBadgeView(badge: profileBadge, size: 13)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.black.opacity(0.28))
+                            .clipShape(Capsule())
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(ProfileBadge.allCases) { badge in
+                                    let isSelected = (profileBadge == badge)
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                            profileBadge = badge
+                                        }
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    } label: {
+                                        VStack(spacing: 5) {
+                                            ZStack {
+                                                Circle()
+                                                    .fill(isSelected ? Color(hex: cameraTheme.accentHex).opacity(0.28) : Color.black.opacity(0.28))
+                                                    .frame(width: 44, height: 44)
+                                                if badge == .none {
+                                                    Image(systemName: "nosign")
+                                                        .font(.system(size: 16, weight: .semibold))
+                                                        .foregroundColor(.white.opacity(0.6))
+                                                } else {
+                                                    ProfileBadgeView(badge: badge, size: 20)
+                                                }
+                                            }
+                                            .overlay(
+                                                Circle()
+                                                    .stroke(isSelected ? Color(hex: cameraTheme.accentHex) : Color.white.opacity(0.18), lineWidth: isSelected ? 2.5 : 1)
+                                            )
+
+                                            Text(badge.label)
+                                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                                .foregroundColor(isSelected ? Color(hex: cameraTheme.accentHex) : .white.opacity(0.85))
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 56)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Chủ đề màu toàn ứng dụng (Theme)")
+                        Text("Chủ đề màu toàn ứng dụng")
                             .font(.subheadline)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
@@ -82,20 +130,6 @@ struct SettingsView: View {
                             .padding(.vertical, 4)
                         }
                     }
-                }
-                .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
-
-                Section("Máy chủ kết bạn Online (Supabase miễn phí)") {
-                    TextField("Project URL (https://xxx.supabase.co)", text: $supabaseURL)
-                        .keyboardType(.URL)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
-                    TextField("Anon Public Key", text: $supabaseAnon)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
-                    Text(supabaseURL.isEmpty || supabaseAnon.isEmpty ? "Chưa gắn máy chủ — App đang chạy cục bộ." : "Đã gắn máy chủ — Sang tab Bạn bè để Đăng nhập @username.")
-                        .font(.caption)
-                        .foregroundColor(supabaseURL.isEmpty ? .white.opacity(0.7) : .green)
                 }
                 .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
 
@@ -158,25 +192,9 @@ struct SettingsView: View {
                             .fontWeight(.semibold)
                     }
                     HStack {
-                        Text("Huy hiệu")
-                        Spacer()
-                        Text("GOLD • SINCE \(goldSinceYear) (\(AppSignature.defaultSinceDate))")
-                            .font(.caption.bold())
-                            .foregroundColor(Color(hex: cameraTheme.accentHex))
-                    }
-                    if let onShowPopup {
-                        Button("Xem lại bảng chào mừng Locket Gold 👑") {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                onShowPopup()
-                            }
-                        }
-                        .foregroundColor(Color(hex: cameraTheme.accentHex))
-                    }
-                    HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("11.0.0 • \(AppSignature.editionTag)")
+                        Text("12.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                     }
@@ -207,14 +225,11 @@ struct SettingsView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Lưu") {
                         SharedStore.shared.displayName = displayName.isEmpty ? AppSignature.authorName : displayName
-                        SharedStore.shared.isGoldBadgeEnabled = isGoldBadge
-                        SharedStore.shared.goldSinceYear = goldSinceYear.isEmpty ? "2005" : goldSinceYear
+                        SharedStore.shared.profileBadge = profileBadge
                         SharedStore.shared.cameraTheme = cameraTheme
                         SharedStore.shared.widgetFrameMode = frameMode
-                        SharedStore.shared.supabaseURL = supabaseURL
-                        SharedStore.shared.supabaseAnon = supabaseAnon
                         WidgetCenter.shared.reloadAllTimelines()
-                        onSaved("Đã đổi giao diện \(cameraTheme.rawValue) ✨")
+                        onSaved("Đã lưu cài đặt ✨")
                         dismiss()
                     }
                     .foregroundColor(Color(hex: cameraTheme.accentHex))

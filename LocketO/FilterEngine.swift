@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
+//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
+//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -23,6 +23,7 @@ final class SharedStore {
     private let localFriendCodeKey = "locketo_local_friend_code"
     private let goldBadgeEnabledKey = "locketo_gold_badge_enabled"
     private let goldSinceYearKey = "locketo_gold_since_year"
+    private let profileBadgeKey = "locketo_profile_badge_v12"
     private let cameraThemeKey = "locketo_camera_theme"
 
     private let supabaseURLKey = "locketo_supabase_url"
@@ -217,6 +218,20 @@ final class SharedStore {
         set { userDefaults.set(newValue, forKey: goldSinceYearKey) }
     }
 
+    var profileBadge: ProfileBadge {
+        get {
+            if let raw = userDefaults.string(forKey: profileBadgeKey),
+               let badge = ProfileBadge(rawValue: raw) {
+                return badge
+            }
+            return isGoldBadgeEnabled ? .goldCrown : .none
+        }
+        set {
+            userDefaults.set(newValue.rawValue, forKey: profileBadgeKey)
+            isGoldBadgeEnabled = (newValue != .none)
+        }
+    }
+
     var cameraTheme: CameraTheme {
         get {
             if let raw = userDefaults.string(forKey: cameraThemeKey) {
@@ -352,6 +367,7 @@ final class SharedStore {
             filterName: filterName,
             authorID: authUserID ?? "local_me",
             authorName: displayName,
+            authorBadgeID: profileBadge.rawValue,
             recipientIDs: recipientIDs,
             createdAt: Date()
         )

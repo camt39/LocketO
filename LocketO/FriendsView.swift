@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
+//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -73,7 +73,7 @@ struct FriendsView: View {
             .padding(.bottom, 8)
 
             List {
-                Section("Tài khoản Locket O (Đăng nhập nhiều máy)") {
+                Section("Tài khoản Locket O") {
                     if !SharedStore.shared.isCloudConfigured {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Chưa nối máy chủ đăng nhập Online", systemImage: "server.rack")

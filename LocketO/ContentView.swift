@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -44,9 +44,11 @@ struct ContentView: View {
     @State private var previewVideoURL: URL?
     @State private var isPrivatePost: Bool = false
     @State private var quickCaptionIndex: Int = 0
+    @State private var extraCarouselStyle: CaptionStyle? = nil
     @State private var editorSheetTab: Int = 0 // 0 = Chú thích | 1 = Bộ lọc
     @State private var showEditorPlusSheet: Bool = false
     @State private var filterIndicatorText: String? = nil
+    @State private var shutterFlashOpacity: Double = 0.0
     @State private var previewVideoDuration: Double = 0
     @State private var isVideoMuted: Bool = false
 
@@ -85,7 +87,11 @@ struct ContentView: View {
 
     private var quickCaptionPresets: [CaptionStyle] {
         let ids = ["classic", "voice_caption", "gold", "time_now", "breaking_news", "st_cute_hong", "chill_hoang_hon"]
-        return ids.map { CaptionStyle.find(by: $0) }
+        var list = ids.map { CaptionStyle.find(by: $0) }
+        if let extra = extraCarouselStyle, !list.contains(where: { $0.id == extra.id }) {
+            list.append(extra)
+        }
+        return list
     }
 
     private var shouldCameraSessionRun: Bool {
@@ -281,6 +287,7 @@ struct ContentView: View {
             if isEditingCapture {
                 captureEditorOverlay
                     .zIndex(10)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
 
             if let toast = toastMessage {
@@ -458,33 +465,39 @@ struct ContentView: View {
         avatarFrame = SharedStore.shared.avatarFrameStyle
     }
 
-    // MARK: - TAB 1: VERTICAL PAGING (Zero-GeometryReader 120Hz Native Paging + Prefetch)
+    // MARK: - TAB 1: NATIVE UIKIT VERTICAL PAGING (Exact Same 120Hz Engine as Horizontal TabView!)
+    private var verticalPageIDs: [String] {
+        if filteredPosts.isEmpty {
+            return ["camera", "empty_feed"]
+        }
+        return ["camera"] + filteredPosts.map { $0.id.uuidString }
+    }
+
     private var verticalCameraAndFeedTab: some View {
         let cardSide = max(260, UIScreen.main.bounds.width - 12)
         let friendsByID = cachedFriendsByID
+        let postsByID = Dictionary(uniqueKeysWithValues: filteredPosts.map { ($0.id.uuidString, $0) })
+        let pageIDs = verticalPageIDs
 
-        return ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(spacing: 0) {
-                cameraPage
-                    .containerRelativeFrame([.horizontal, .vertical])
-                    .id("camera")
-
-                if filteredPosts.isEmpty {
-                    emptyFeedPage
-                        .containerRelativeFrame([.horizontal, .vertical])
-                        .id("empty_feed")
-                } else {
-                    ForEach(filteredPosts) { post in
-                        let isMine = SharedStore.shared.isMyOwnPost(post)
-                        let resolvedBadge: ProfileBadge = {
-                            if isMine { return currentProfileBadge }
-                            if let bid = post.authorBadgeID, let b = ProfileBadge(rawValue: bid) { return b }
-                            return .none
-                        }()
-                        let friend = post.authorID.flatMap { friendsByID[$0] }
-                        let isVisible = (selectedTab == 1 && activePageID == post.id.uuidString && !isEditingCapture)
-                        let isAudioPlaying = (audio.isPlaying && audio.playingPostID == post.id)
-
+        return NativeVerticalPager(
+            pageIDs: pageIDs,
+            activePageID: $activePageID,
+            pageBuilder: { pageID in
+                if pageID == "camera" {
+                    return AnyView(cameraPage)
+                } else if pageID == "empty_feed" {
+                    return AnyView(emptyFeedPage)
+                } else if let post = postsByID[pageID] {
+                    let isMine = SharedStore.shared.isMyOwnPost(post)
+                    let resolvedBadge: ProfileBadge = {
+                        if isMine { return currentProfileBadge }
+                        if let bid = post.authorBadgeID, let b = ProfileBadge(rawValue: bid) { return b }
+                        return .none
+                    }()
+                    let friend = post.authorID.flatMap { friendsByID[$0] }
+                    let isVisible = (selectedTab == 1 && activePageID == pageID && !isEditingCapture)
+                    let isAudioPlaying = (audio.isPlaying && audio.playingPostID == post.id)
+                    return AnyView(
                         FeedPostPageCard(
                             post: post,
                             cardSide: cardSide,
@@ -505,16 +518,12 @@ struct ContentView: View {
                                 audio.play(url: url, postID: post.id)
                             }
                         )
-                        .equatable()
-                        .containerRelativeFrame([.horizontal, .vertical])
-                        .id(post.id.uuidString)
-                    }
+                    )
+                } else {
+                    return AnyView(emptyFeedPage)
                 }
             }
-            .scrollTargetLayout()
-        }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $activePageID)
+        )
         .onChange(of: activePageID) { _, newID in
             if let idStr = newID, let uuid = UUID(uuidString: idStr) {
                 markPostSeen(uuid)
@@ -773,6 +782,10 @@ struct ContentView: View {
                     }
                     .padding(16)
                 }
+
+                Color.white
+                    .opacity(shutterFlashOpacity)
+                    .allowsHitTesting(false)
             }
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
@@ -852,6 +865,10 @@ struct ContentView: View {
                             camera.stopRecordingVideo()
                         } else {
                             HapticEngine.shared.medium()
+                            shutterFlashOpacity = 0.72
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                shutterFlashOpacity = 0.0
+                            }
                             camera.capturePhoto()
                         }
                     }
@@ -955,8 +972,6 @@ struct ContentView: View {
     // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Locket-Style: Top-Right Save, Swipe Filter, Dots Caption, +✨ Sheet, Circular Recipients)
     private var captureEditorOverlay: some View {
         let cardSide = max(260, UIScreen.main.bounds.width - 12)
-        let isVoiceMode = (selectedStyle.id == "voice_caption" || audio.isRecording || audio.recordedURL != nil)
-
         return ZStack {
             LinearGradient(
                 colors: currentTheme.bgHexColors.map { Color(hex: $0) },
@@ -1034,6 +1049,7 @@ struct ContentView: View {
                             .scaledToFill()
                             .frame(width: cardSide, height: cardSide)
                             .clipped()
+                            .animation(.easeOut(duration: 0.16), value: selectedFilter)
                             .contentShape(Rectangle())
                             .gesture(
                                 DragGesture(minimumDistance: 24)
@@ -1074,100 +1090,47 @@ struct ContentView: View {
                         .allowsHitTesting(false)
                     }
 
-                    // Caption Pill at bottom of photo (Swipe Left/Right on pill = Switch Caption Style!)
+                    // REAL Horizontal Sliding Caption Carousel (Slides smoothly with finger like Locket!)
                     VStack {
                         Spacer()
-                        HStack(spacing: 8) {
-                            if isVoiceMode && previewVideoURL == nil {
-                                Button {
-                                    HapticEngine.shared.medium()
-                                    audio.toggleRecording()
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: audio.isRecording ? "stop.circle.fill" : "mic.fill")
-                                            .font(.system(size: 14, weight: .bold))
-                                        if audio.isRecording {
-                                            Text(String(format: "%.0fs", audio.recordedDuration))
-                                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                        } else if audio.recordedURL == nil {
-                                            Text("Ghi âm")
-                                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                        }
-                                    }
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(audio.isRecording ? Color.red : Color.white.opacity(0.2))
-                                    .clipShape(Capsule())
-                                }
-
-                                if let recURL = audio.recordedURL, !audio.isRecording {
-                                    Button {
-                                        audio.play(url: recURL)
-                                    } label: {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: audio.isPlaying ? "speaker.wave.3.fill" : "play.fill")
-                                                .font(.system(size: 12, weight: .bold))
-                                            Text(String(format: "%.0fs", max(1, audio.recordedDuration)))
-                                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                        }
-                                        .foregroundColor(.black)
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 5)
-                                        .background(accentColor)
-                                        .clipShape(Capsule())
-                                    }
-                                }
-                            } else if !selectedStyle.emoji.isEmpty {
-                                Text(selectedStyle.emoji).font(.system(size: 16))
+                        TabView(selection: $quickCaptionIndex) {
+                            ForEach(Array(quickCaptionPresets.enumerated()), id: \.offset) { idx, style in
+                                editorCaptionPill(for: style)
+                                    .tag(idx)
                             }
-
-                            TextField(
-                                isVoiceMode ? "Ghi chú thêm..." : "Thêm một tin nhắn",
-                                text: $captionText
-                            )
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(Color(hex: selectedStyle.textHexColor))
-                            .multilineTextAlignment(.center)
-                            .submitLabel(.done)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .background(
-                            LinearGradient(
-                                colors: selectedStyle.bgHexColors.map { Color(hex: $0) },
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .clipShape(Capsule())
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 18)
-                        .gesture(
-                            DragGesture(minimumDistance: 20)
-                                .onEnded { value in
-                                    if abs(value.translation.width) > abs(value.translation.height) {
-                                        cycleQuickCaption(forward: value.translation.width < 0)
-                                    }
-                                }
-                        )
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .frame(height: 62)
+                        .padding(.bottom, 12)
+                        .onChange(of: quickCaptionIndex) { _, newIdx in
+                            let presets = quickCaptionPresets
+                            guard newIdx >= 0 && newIdx < presets.count else { return }
+                            let targetStyle = presets[newIdx]
+                            if selectedStyle.id != targetStyle.id {
+                                applyCaptionStyleSelection(targetStyle, updateIndex: false)
+                                HapticEngine.shared.selection()
+                            }
+                        }
                     }
                 }
                 .frame(width: cardSide, height: cardSide)
                 .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
                 .padding(.horizontal, 6)
 
-                // 3. Pagination Dots directly below photo (Swipe Left/Right or Tap to switch Captions!)
+                // 3. Animated Pagination Dots directly below photo (Tap or Swipe to smoothly slide Captions!)
                 HStack(spacing: 9) {
                     ForEach(Array(quickCaptionPresets.enumerated()), id: \.offset) { idx, _ in
                         let isActive = (quickCaptionIndex == idx)
                         let dist = abs(idx - quickCaptionIndex)
-                        let dotSize: CGFloat = isActive ? 7.5 : (dist >= 4 ? 4.5 : 6.5)
+                        let dotSize: CGFloat = isActive ? 8.0 : (dist >= 4 ? 4.5 : 6.5)
                         Circle()
                             .fill(isActive ? Color.white : Color.white.opacity(0.38))
                             .frame(width: dotSize, height: dotSize)
+                            .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.78), value: quickCaptionIndex)
                             .onTapGesture {
-                                applyQuickCaption(at: idx)
+                                withAnimation(.snappy(duration: 0.26)) {
+                                    quickCaptionIndex = idx
+                                }
                             }
                     }
                 }
@@ -1342,26 +1305,106 @@ struct ContentView: View {
         }
     }
 
-    private func applyQuickCaption(at index: Int) {
-        let presets = quickCaptionPresets
-        guard index >= 0 && index < presets.count else { return }
-        quickCaptionIndex = index
-        let style = presets[index]
-        applyCaptionStyleSelection(style)
-        HapticEngine.shared.light()
+    @ViewBuilder
+    private func editorCaptionPill(for style: CaptionStyle) -> some View {
+        let isVoicePill = (style.id == "voice_caption")
+        HStack(spacing: 8) {
+            if isVoicePill && previewVideoURL == nil {
+                Button {
+                    HapticEngine.shared.medium()
+                    audio.toggleRecording()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: audio.isRecording ? "stop.circle.fill" : "mic.fill")
+                            .font(.system(size: 14, weight: .bold))
+                        if audio.isRecording {
+                            Text(String(format: "%.0fs", audio.recordedDuration))
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        } else if audio.recordedURL == nil {
+                            Text("Ghi âm")
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                        }
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(audio.isRecording ? Color.red : Color.white.opacity(0.2))
+                    .clipShape(Capsule())
+                }
+
+                if let recURL = audio.recordedURL, !audio.isRecording {
+                    Button {
+                        audio.play(url: recURL)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: audio.isPlaying ? "speaker.wave.3.fill" : "play.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(String(format: "%.0fs", max(1, audio.recordedDuration)))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                        }
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(accentColor)
+                        .clipShape(Capsule())
+                    }
+                }
+            } else if !style.emoji.isEmpty {
+                Text(style.emoji).font(.system(size: 16))
+            }
+
+            if selectedStyle.id == style.id {
+                TextField(
+                    isVoicePill ? "Ghi chú thêm..." : "Thêm một tin nhắn",
+                    text: $captionText
+                )
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundColor(Color(hex: style.textHexColor))
+                .multilineTextAlignment(.center)
+                .submitLabel(.done)
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(style.defaultText.isEmpty ? (isVoicePill ? "Ghi âm Voice" : style.name) : style.defaultText)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(Color(hex: style.textHexColor))
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 11)
+        .background(
+            LinearGradient(
+                colors: style.bgHexColors.map { Color(hex: $0) },
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+        .clipShape(Capsule())
+        .padding(.horizontal, 28)
     }
 
     private func cycleQuickCaption(forward: Bool) {
         let count = quickCaptionPresets.count
         guard count > 0 else { return }
-        let next = forward ? (quickCaptionIndex + 1) % count : (quickCaptionIndex - 1 + count) % count
-        applyQuickCaption(at: next)
+        let next = forward ? min(count - 1, quickCaptionIndex + 1) : max(0, quickCaptionIndex - 1)
+        withAnimation(.snappy(duration: 0.26)) {
+            quickCaptionIndex = next
+        }
     }
 
-    private func applyCaptionStyleSelection(_ style: CaptionStyle) {
+    private func applyCaptionStyleSelection(_ style: CaptionStyle, updateIndex: Bool = true) {
         selectedStyle = style
-        if let idx = quickCaptionPresets.firstIndex(where: { $0.id == style.id }) {
-            quickCaptionIndex = idx
+        if updateIndex {
+            if let idx = quickCaptionPresets.firstIndex(where: { $0.id == style.id }) {
+                withAnimation(.snappy(duration: 0.26)) { quickCaptionIndex = idx }
+            } else {
+                extraCarouselStyle = style
+                DispatchQueue.main.async {
+                    if let idx = self.quickCaptionPresets.firstIndex(where: { $0.id == style.id }) {
+                        withAnimation(.snappy(duration: 0.26)) { self.quickCaptionIndex = idx }
+                    }
+                }
+            }
         }
         if style.id == "time_now" {
             captionText = Date().formattedHourMinute()
@@ -2463,14 +2506,17 @@ struct ContentView: View {
         let currentTheme = ptbTheme
         let remotePTB = selectedRemotePTB
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            let filtered = FilterEngine.shared.apply(filter: currentFilter, to: image)
+        DispatchQueue.global(qos: .userInteractive).async {
+            let previewBase = image.resized(maxDimension: 720)
+            let filtered = (currentFilter == .original) ? image : FilterEngine.shared.apply(filter: currentFilter, to: previewBase)
             DispatchQueue.main.async {
                 if currentLayout == .single && currentTheme == .none && remotePTB == nil {
                     self.rawCapturedImage = image
-                    self.editorPreviewBaseImage = image.resized(maxDimension: 720)
-                    self.previewImage = filtered
-                    self.previewVideoURL = nil
+                    self.editorPreviewBaseImage = previewBase
+                    withAnimation(.snappy(duration: 0.22)) {
+                        self.previewImage = filtered
+                        self.previewVideoURL = nil
+                    }
                 } else {
                     self.ptbShots.append(filtered)
                     if self.ptbShots.count >= currentLayout.shotCount {
@@ -2588,6 +2634,7 @@ struct ContentView: View {
         captionText = ""
         selectedStyle = CaptionStyle.presets[0]
         quickCaptionIndex = 0
+        extraCarouselStyle = nil
         selectedSticker = StickerBadge.presets[0]
         selectedRecipientIDs.removeAll()
         isPrivatePost = false
@@ -2805,5 +2852,139 @@ struct FeedPostPageCard: View, Equatable {
         }
         .padding(.top, 56)
         .padding(.bottom, 148)
+    }
+}
+
+// MARK: - Native UIKit 120Hz Vertical Pager (Same Engine as Horizontal TabView(.page)!)
+struct NativeVerticalPager: UIViewControllerRepresentable {
+    let pageIDs: [String]
+    @Binding var activePageID: String?
+    let pageBuilder: (String) -> AnyView
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIViewController(context: Context) -> UIPageViewController {
+        let pvc = UIPageViewController(
+            transitionStyle: .scroll,
+            navigationOrientation: .vertical,
+            options: [.interPageSpacing: 0]
+        )
+        pvc.view.backgroundColor = .clear
+        pvc.dataSource = context.coordinator
+        pvc.delegate = context.coordinator
+
+        let initialID = activePageID ?? pageIDs.first ?? "camera"
+        let firstVC = context.coordinator.viewController(for: initialID)
+        pvc.setViewControllers([firstVC], direction: .forward, animated: false)
+        context.coordinator.currentID = initialID
+        return pvc
+    }
+
+    func updateUIViewController(_ pvc: UIPageViewController, context: Context) {
+        let coord = context.coordinator
+        coord.parent = self
+
+        let targetID: String = {
+            if let a = activePageID, pageIDs.contains(a) { return a }
+            return pageIDs.first ?? "camera"
+        }()
+
+        // Keep visible & cached hosting controllers up-to-date
+        if let visible = pvc.viewControllers?.first as? IdentifiedHostingController {
+            if visible.pageID == targetID {
+                visible.rootView = pageBuilder(targetID)
+                coord.currentID = targetID
+                coord.pruneCache(keepingAround: targetID)
+                return
+            }
+        }
+
+        // Programmatic page jump (e.g. tapped "Lịch sử", tapped Camera button, picked from Kỷ niệm, or changed filter)
+        let oldIdx = coord.currentID.flatMap { pageIDs.firstIndex(of: $0) } ?? 0
+        let newIdx = pageIDs.firstIndex(of: targetID) ?? 0
+        let direction: UIPageViewController.NavigationDirection = (newIdx >= oldIdx) ? .forward : .reverse
+        let targetVC = coord.viewController(for: targetID)
+        targetVC.rootView = pageBuilder(targetID)
+        coord.currentID = targetID
+        pvc.setViewControllers([targetVC], direction: direction, animated: true)
+        coord.pruneCache(keepingAround: targetID)
+    }
+
+    final class IdentifiedHostingController: UIHostingController<AnyView> {
+        let pageID: String
+        init(pageID: String, rootView: AnyView) {
+            self.pageID = pageID
+            super.init(rootView: rootView)
+            self.view.backgroundColor = .clear
+        }
+        @objc required dynamic init?(coder aDecoder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+    }
+
+    final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
+        var parent: NativeVerticalPager
+        var currentID: String?
+        private var cache: [String: IdentifiedHostingController] = [:]
+
+        init(parent: NativeVerticalPager) {
+            self.parent = parent
+        }
+
+        func viewController(for pageID: String) -> IdentifiedHostingController {
+            if let existing = cache[pageID] {
+                existing.rootView = parent.pageBuilder(pageID)
+                return existing
+            }
+            let vc = IdentifiedHostingController(pageID: pageID, rootView: parent.pageBuilder(pageID))
+            cache[pageID] = vc
+            return vc
+        }
+
+        func pruneCache(keepingAround centerID: String) {
+            guard cache.count > 10 else { return }
+            let ids = parent.pageIDs
+            let idx = ids.firstIndex(of: centerID) ?? 0
+            let low = max(0, idx - 3)
+            let high = min(ids.count - 1, idx + 3)
+            var keep = Set<String>(["camera"])
+            if low <= high {
+                for i in low...high { keep.insert(ids[i]) }
+            }
+            for key in Array(cache.keys) where !keep.contains(key) {
+                cache.removeValue(forKey: key)
+            }
+        }
+
+        func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
+            guard let idVC = viewController as? IdentifiedHostingController,
+                  let idx = parent.pageIDs.firstIndex(of: idVC.pageID),
+                  idx > 0 else { return nil }
+            return self.viewController(for: parent.pageIDs[idx - 1])
+        }
+
+        func pageViewController(_ pageViewController: UIPageViewController, viewControllerAfter viewController: UIViewController) -> UIViewController? {
+            guard let idVC = viewController as? IdentifiedHostingController,
+                  let idx = parent.pageIDs.firstIndex(of: idVC.pageID),
+                  idx + 1 < parent.pageIDs.count else { return nil }
+            return self.viewController(for: parent.pageIDs[idx + 1])
+        }
+
+        func pageViewController(
+            _ pageViewController: UIPageViewController,
+            didFinishAnimating finished: Bool,
+            previousViewControllers: [UIViewController],
+            transitionCompleted completed: Bool
+        ) {
+            guard completed,
+                  let currentVC = pageViewController.viewControllers?.first as? IdentifiedHostingController else { return }
+            let landedID = currentVC.pageID
+            currentID = landedID
+            if parent.activePageID != landedID {
+                parent.activePageID = landedID
+            }
+        }
     }
 }

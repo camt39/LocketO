@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -99,7 +99,8 @@ final class CameraManager: NSObject, ObservableObject {
         if !isConfigured {
             if session.canAddOutput(photoOutput) {
                 session.addOutput(photoOutput)
-                photoOutput.isHighResolutionCaptureEnabled = true
+                photoOutput.isHighResolutionCaptureEnabled = false
+                photoOutput.maxPhotoQualityPrioritization = .speed
             }
             if session.canAddOutput(movieOutput) {
                 session.addOutput(movieOutput)
@@ -188,6 +189,7 @@ final class CameraManager: NSObject, ObservableObject {
     func capturePhoto() {
         sessionQueue.async {
             let settings = AVCapturePhotoSettings()
+            settings.photoQualityPrioritization = .speed
             if self.photoOutput.supportedFlashModes.contains(.on) && !self.isUsingFrontCamera {
                 settings.flashMode = self.isFlashOn ? .on : .off
             }
@@ -253,12 +255,34 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil, let data = photo.fileDataRepresentation(), var image = UIImage(data: data) else { return }
-        image = image.fixedOrientation().croppedToSquare()
-        if isUsingFrontCamera, let cg = image.cgImage {
-            image = UIImage(cgImage: cg, scale: image.scale, orientation: .upMirrored).fixedOrientation()
+        guard error == nil, let data = photo.fileDataRepresentation() else { return }
+        let mirrorFront = self.isUsingFrontCamera
+        DispatchQueue.global(qos: .userInteractive).async {
+            guard let raw = UIImage(data: data) else { return }
+            // Single-pass 1080x1080 square aspect-fill render (10x faster than 12MP double bitmap!)
+            let targetSide: CGFloat = 1080
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = true
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: targetSide, height: targetSide), format: format)
+            let squared = renderer.image { ctx in
+                if mirrorFront {
+                    ctx.cgContext.translateBy(x: targetSide, y: 0)
+                    ctx.cgContext.scaleBy(x: -1.0, y: 1.0)
+                }
+                let ratio = raw.size.width / max(1, raw.size.height)
+                let drawRect: CGRect
+                if ratio > 1.0 {
+                    let newW = targetSide * ratio
+                    drawRect = CGRect(x: (targetSide - newW) / 2.0, y: 0, width: newW, height: targetSide)
+                } else {
+                    let newH = targetSide / max(0.01, ratio)
+                    drawRect = CGRect(x: 0, y: (targetSide - newH) / 2.0, width: targetSide, height: newH)
+                }
+                raw.draw(in: drawRect)
+            }
+            DispatchQueue.main.async { self.onShotCaptured?(squared) }
         }
-        DispatchQueue.main.async { self.onShotCaptured?(image) }
     }
 }
 

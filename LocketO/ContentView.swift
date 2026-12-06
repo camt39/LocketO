@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V15 Centered History & Silky Smooth Scroll
+//  Locket O — V16 Butter-Smooth 120Hz History Paging
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -88,9 +88,25 @@ struct ContentView: View {
         }.count
     }
 
+    @State private var seenDebounceWorkItem: DispatchWorkItem?
+
     private func markPostSeen(_ postID: UUID) {
-        SharedStore.shared.markPostAsSeen(postID)
-        seenPostIDs.insert(postID.uuidString)
+        let idStr = postID.uuidString
+        guard !seenPostIDs.contains(idStr) else { return }
+        if let post = posts.first(where: { $0.id == postID }), SharedStore.shared.isMyOwnPost(post) {
+            return
+        }
+        seenDebounceWorkItem?.cancel()
+        let item = DispatchWorkItem {
+            SharedStore.shared.markPostAsSeen(postID)
+            DispatchQueue.main.async {
+                if !self.seenPostIDs.contains(idStr) {
+                    self.seenPostIDs.insert(idStr)
+                }
+            }
+        }
+        seenDebounceWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
     }
 
     private var filteredPosts: [LocketPost] {
@@ -187,7 +203,7 @@ struct ContentView: View {
 
                     if let post = currentActiveFeedPost {
                         stickyHistoryBottomArea(for: post)
-                            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: activePageID)
+                            .animation(.easeOut(duration: 0.18), value: SharedStore.shared.isMyOwnPost(post))
                     } else {
                         stickyHistoryDockRow(for: nil)
                             .padding(.bottom, 10)
@@ -378,9 +394,12 @@ struct ContentView: View {
         avatarFrame = SharedStore.shared.avatarFrameStyle
     }
 
-    // MARK: - TAB 1: VERTICAL PAGING (Centered History + Interactive 120Hz Scroll Transition + Prefetch)
+    // MARK: - TAB 1: VERTICAL PAGING (Zero-GeometryReader 120Hz Native Paging + Prefetch)
     private var verticalCameraAndFeedTab: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        let cardSide = max(260, UIScreen.main.bounds.width - 12)
+        let friendsByID = Dictionary(uniqueKeysWithValues: cloud.friends.map { ($0.id, $0) })
+
+        return ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
                 cameraPage
                     .containerRelativeFrame([.horizontal, .vertical])
@@ -392,15 +411,44 @@ struct ContentView: View {
                         .id("empty_feed")
                 } else {
                     ForEach(filteredPosts) { post in
-                        feedPostPage(post)
-                            .containerRelativeFrame([.horizontal, .vertical])
-                            .scrollTransition(.interactive, axis: .vertical) { content, phase in
-                                content
-                                    .scaleEffect(phase.isIdentity ? 1.0 : 0.91)
-                                    .opacity(phase.isIdentity ? 1.0 : 0.42)
-                                    .offset(y: phase.value * -20)
+                        let isMine = SharedStore.shared.isMyOwnPost(post)
+                        let resolvedBadge: ProfileBadge = {
+                            if isMine { return currentProfileBadge }
+                            if let bid = post.authorBadgeID, let b = ProfileBadge(rawValue: bid) { return b }
+                            return .none
+                        }()
+                        let friend = post.authorID.flatMap { friendsByID[$0] }
+                        let isVisible = (selectedTab == 1 && activePageID == post.id.uuidString && !isEditingCapture)
+                        let isAudioPlaying = (audio.isPlaying && audio.playingPostID == post.id)
+
+                        FeedPostPageCard(
+                            post: post,
+                            cardSide: cardSide,
+                            isMine: isMine,
+                            resolvedBadge: resolvedBadge,
+                            friendEmoji: friend?.avatarEmoji,
+                            friendDisplayName: friend?.displayName,
+                            accentColor: accentColor,
+                            isThisPageVisible: isVisible,
+                            isVideoMuted: isVideoMuted,
+                            isAudioPlaying: isAudioPlaying,
+                            onToggleVideoMute: {
+                                isVideoMuted.toggle()
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            },
+                            onPlayVoice: { voiceName in
+                                let url = SharedStore.shared.audioURL(fileName: voiceName)
+                                audio.play(url: url, postID: post.id)
                             }
-                            .id(post.id.uuidString)
+                        )
+                        .equatable()
+                        .containerRelativeFrame([.horizontal, .vertical])
+                        .scrollTransition(.interactive(timingCurve: .easeInOut), axis: .vertical) { content, phase in
+                            content
+                                .scaleEffect(phase.isIdentity ? 1.0 : 0.95)
+                                .opacity(phase.isIdentity ? 1.0 : 0.72)
+                        }
+                        .id(post.id.uuidString)
                     }
                 }
             }
@@ -423,15 +471,15 @@ struct ContentView: View {
     }
 
     private func prefetchInitialFeedPosts() {
-        let names = filteredPosts.prefix(3).map { $0.imageFileName }
+        let names = filteredPosts.prefix(5).map { $0.imageFileName }
         SharedStore.shared.prefetchImages(fileNames: names)
     }
 
     private func prefetchSurroundingPosts(around postID: UUID) {
         let list = filteredPosts
         guard let idx = list.firstIndex(where: { $0.id == postID }) else { return }
-        let start = max(0, idx - 1)
-        let end = min(list.count - 1, idx + 2)
+        let start = max(0, idx - 2)
+        let end = min(list.count - 1, idx + 3)
         let names = (start...end).map { list[$0].imageFileName }
         SharedStore.shared.prefetchImages(fileNames: names)
     }
@@ -1084,138 +1132,6 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.top, 56)
         .padding(.bottom, 90)
-    }
-
-    @ViewBuilder
-    private func feedPostPage(_ post: LocketPost) -> some View {
-        let isThisPageVisible = (selectedTab == 1 && activePageID == post.id.uuidString && !isEditingCapture)
-        let isMine = SharedStore.shared.isMyOwnPost(post)
-        let resolvedBadge: ProfileBadge = {
-            if isMine { return currentProfileBadge }
-            if let bid = post.authorBadgeID, let b = ProfileBadge(rawValue: bid) { return b }
-            return .none
-        }()
-        let friendProfile = cloud.friends.first { $0.id == post.authorID }
-
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-
-            GeometryReader { geo in
-                let side = geo.size.width
-                ZStack {
-                    if let vidName = post.videoFileName {
-                        let vidURL = SharedStore.shared.videoURL(fileName: vidName)
-                        VideoLoopPlayerView(url: vidURL, isMuted: isVideoMuted, isPlaying: isThisPageVisible)
-                            .frame(width: side, height: side)
-                            .clipped()
-
-                        VStack {
-                            HStack {
-                                Button {
-                                    isVideoMuted.toggle()
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                } label: {
-                                    Image(systemName: isVideoMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundColor(isVideoMuted ? .white : .black)
-                                        .frame(width: 40, height: 40)
-                                        .background(isVideoMuted ? Color.black.opacity(0.6) : accentColor)
-                                        .clipShape(Circle())
-                                }
-                                .padding(16)
-                                Spacer()
-                            }
-                            Spacer()
-                        }
-                    } else {
-                        AsyncPostImageView(fileName: post.imageFileName)
-                            .frame(width: side, height: side)
-                            .clipped()
-                    }
-
-                    if let sticker = post.stickerEmoji, !sticker.isEmpty {
-                        VStack {
-                            HStack {
-                                Spacer()
-                                Text(sticker).font(.system(size: 44)).padding(18)
-                            }
-                            Spacer()
-                        }
-                    }
-
-                    VStack {
-                        Spacer()
-                        if let voiceName = post.voiceFileName {
-                            Button {
-                                let url = SharedStore.shared.audioURL(fileName: voiceName)
-                                audio.play(url: url, postID: post.id)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: (audio.isPlaying && audio.playingPostID == post.id) ? "speaker.wave.3.fill" : "speaker.wave.2.fill")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundColor(Color(hex: post.captionStyle.textHexColor))
-                                    CaptionPillView(
-                                        text: post.caption,
-                                        style: post.captionStyle,
-                                        hasVoice: true,
-                                        voiceDuration: post.voiceDuration
-                                    )
-                                }
-                            }
-                            .padding(.bottom, 18)
-                            .padding(.horizontal, 16)
-                        } else {
-                            CaptionPillView(text: post.caption, style: post.captionStyle)
-                                .padding(.bottom, 18)
-                                .padding(.horizontal, 16)
-                        }
-                    }
-                }
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
-            }
-            .aspectRatio(1, contentMode: .fit)
-            .padding(.horizontal, 6)
-
-            // Author & Time row directly beneath the photo (matching Locket!)
-            HStack(spacing: 7) {
-                if isMine {
-                    Text("Bạn")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    if resolvedBadge != .none {
-                        ProfileBadgeView(badge: resolvedBadge, size: 15)
-                    }
-                    Text(post.createdAt.compactTimeAgo())
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
-                } else {
-                    ZStack {
-                        Circle()
-                            .fill(Color.white.opacity(0.14))
-                            .frame(width: 28, height: 28)
-                        Text(friendProfile?.avatarEmoji ?? String(post.authorName.prefix(1)).uppercased())
-                            .font(.system(size: 14, weight: .bold))
-                    }
-                    .overlay(Circle().stroke(accentColor.opacity(0.7), lineWidth: 1))
-
-                    Text(friendProfile?.displayName ?? post.authorName)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    if resolvedBadge != .none {
-                        ProfileBadgeView(badge: resolvedBadge, size: 14)
-                    }
-                    Text(post.createdAt.compactTimeAgo())
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
-                }
-            }
-            .padding(.top, 16)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 56)
-        .padding(.bottom, 148) // Centered vertically between sticky top bar & sticky bottom bar
     }
 
     // MARK: - STICKY HISTORY HEADER (Fixed while scrolling posts!)
@@ -2288,14 +2204,19 @@ struct CachedPTBThumbView: View {
     }
 }
 
-// MARK: - Zero-Stutter Async Pre-Decoded Feed Image View (120Hz Smooth Scroll)
+// MARK: - Zero-Stutter Async Pre-Decoded Feed Image View (Instant NSCache Init)
 struct AsyncPostImageView: View {
     let fileName: String
-    @State private var uiImage: UIImage? = nil
+    @State private var uiImage: UIImage?
+
+    init(fileName: String) {
+        self.fileName = fileName
+        _uiImage = State(initialValue: SharedStore.shared.loadCachedImage(fileName: fileName))
+    }
 
     var body: some View {
         Group {
-            if let img = uiImage ?? SharedStore.shared.loadCachedImage(fileName: fileName) {
+            if let img = uiImage {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFill()
@@ -2305,12 +2226,150 @@ struct AsyncPostImageView: View {
         }
         .task(id: fileName) {
             if uiImage == nil {
-                if let cached = SharedStore.shared.loadCachedImage(fileName: fileName) {
-                    uiImage = cached
-                } else {
-                    uiImage = await SharedStore.shared.loadImageAsync(fileName: fileName)
-                }
+                uiImage = await SharedStore.shared.loadImageAsync(fileName: fileName)
             }
         }
+    }
+}
+
+// MARK: - Isolated Equatable History Card (Zero GeometryReader, Zero Re-render Mid-Swipe!)
+struct FeedPostPageCard: View, Equatable {
+    let post: LocketPost
+    let cardSide: CGFloat
+    let isMine: Bool
+    let resolvedBadge: ProfileBadge
+    let friendEmoji: String?
+    let friendDisplayName: String?
+    let accentColor: Color
+    let isThisPageVisible: Bool
+    let isVideoMuted: Bool
+    let isAudioPlaying: Bool
+    let onToggleVideoMute: () -> Void
+    let onPlayVoice: (String) -> Void
+
+    static func == (lhs: FeedPostPageCard, rhs: FeedPostPageCard) -> Bool {
+        lhs.post == rhs.post &&
+        lhs.cardSide == rhs.cardSide &&
+        lhs.isMine == rhs.isMine &&
+        lhs.resolvedBadge == rhs.resolvedBadge &&
+        lhs.friendEmoji == rhs.friendEmoji &&
+        lhs.friendDisplayName == rhs.friendDisplayName &&
+        lhs.isThisPageVisible == rhs.isThisPageVisible &&
+        lhs.isVideoMuted == rhs.isVideoMuted &&
+        lhs.isAudioPlaying == rhs.isAudioPlaying
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+
+            ZStack {
+                if let vidName = post.videoFileName {
+                    let vidURL = SharedStore.shared.videoURL(fileName: vidName)
+                    VideoLoopPlayerView(url: vidURL, isMuted: isVideoMuted, isPlaying: isThisPageVisible)
+                        .frame(width: cardSide, height: cardSide)
+                        .clipped()
+
+                    VStack {
+                        HStack {
+                            Button(action: onToggleVideoMute) {
+                                Image(systemName: isVideoMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(isVideoMuted ? .white : .black)
+                                    .frame(width: 40, height: 40)
+                                    .background(isVideoMuted ? Color.black.opacity(0.6) : accentColor)
+                                    .clipShape(Circle())
+                            }
+                            .padding(16)
+                            Spacer()
+                        }
+                        Spacer()
+                    }
+                } else {
+                    AsyncPostImageView(fileName: post.imageFileName)
+                        .frame(width: cardSide, height: cardSide)
+                        .clipped()
+                }
+
+                if let sticker = post.stickerEmoji, !sticker.isEmpty {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Text(sticker).font(.system(size: 44)).padding(18)
+                        }
+                        Spacer()
+                    }
+                }
+
+                VStack {
+                    Spacer()
+                    if let voiceName = post.voiceFileName {
+                        Button {
+                            onPlayVoice(voiceName)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: isAudioPlaying ? "speaker.wave.3.fill" : "speaker.wave.2.fill")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(Color(hex: post.captionStyle.textHexColor))
+                                CaptionPillView(
+                                    text: post.caption,
+                                    style: post.captionStyle,
+                                    hasVoice: true,
+                                    voiceDuration: post.voiceDuration
+                                )
+                            }
+                        }
+                        .padding(.bottom, 18)
+                        .padding(.horizontal, 16)
+                    } else {
+                        CaptionPillView(text: post.caption, style: post.captionStyle)
+                            .padding(.bottom, 18)
+                            .padding(.horizontal, 16)
+                    }
+                }
+            }
+            .frame(width: cardSide, height: cardSide)
+            .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
+            .padding(.horizontal, 6)
+
+            // Author & Time row directly beneath the photo (matching Locket!)
+            HStack(spacing: 7) {
+                if isMine {
+                    Text("Bạn")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    if resolvedBadge != .none {
+                        ProfileBadgeView(badge: resolvedBadge, size: 15)
+                    }
+                    Text(post.createdAt.compactTimeAgo())
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                } else {
+                    ZStack {
+                        Circle()
+                            .fill(Color.white.opacity(0.14))
+                            .frame(width: 28, height: 28)
+                        Text(friendEmoji ?? String(post.authorName.prefix(1)).uppercased())
+                            .font(.system(size: 14, weight: .bold))
+                    }
+                    .overlay(Circle().stroke(accentColor.opacity(0.7), lineWidth: 1))
+
+                    Text(friendDisplayName ?? post.authorName)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    if resolvedBadge != .none {
+                        ProfileBadgeView(badge: resolvedBadge, size: 14)
+                    }
+                    Text(post.createdAt.compactTimeAgo())
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+            }
+            .padding(.top, 16)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 56)
+        .padding(.bottom, 148)
     }
 }

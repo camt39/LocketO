@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
+//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -228,14 +228,10 @@ struct FriendsView: View {
                 .listRowBackground(Color(hex: theme.surfaceHex).opacity(0.85))
             }
             .scrollContentBackground(.hidden)
-            .background(
-                LinearGradient(
-                    colors: theme.bgHexColors.map { Color(hex: $0) },
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-            )
+            .background(Color.clear)
+            .safeAreaInset(edge: .bottom) {
+                Color.clear.frame(height: 74)
+            }
             .navigationTitle("Bạn bè & Tài khoản")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

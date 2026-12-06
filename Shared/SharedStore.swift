@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
+//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -35,6 +35,31 @@ final class SharedStore {
     init() {
         imageCache.countLimit = 30
         thumbCache.countLimit = 120
+    }
+
+    private let seenPostsKey = "locketo_seen_post_ids_v10"
+
+    func loadSeenPostIDs() -> Set<String> {
+        let arr = userDefaults.stringArray(forKey: seenPostsKey) ?? []
+        return Set(arr)
+    }
+
+    func markPostAsSeen(_ postID: UUID) {
+        var current = loadSeenPostIDs()
+        let key = postID.uuidString
+        if !current.contains(key) {
+            current.insert(key)
+            // Cap stored IDs to last 500 to stay lightweight
+            let trimmed = Array(current.prefix(500))
+            userDefaults.set(trimmed, forKey: seenPostsKey)
+        }
+    }
+
+    func isMyOwnPost(_ post: LocketPost) -> Bool {
+        guard let author = post.authorID else { return true }
+        if author == "local_me" { return true }
+        if let myUID = authUserID, author == myUID { return true }
+        return false
     }
 
     private let popupSeenKey = "locketo_popup_seen_v8"

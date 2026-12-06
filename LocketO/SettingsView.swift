@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
+//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -176,7 +176,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("9.0.0 • \(AppSignature.editionTag)")
+                        Text("10.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                     }

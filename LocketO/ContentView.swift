@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
+//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -13,8 +13,10 @@ struct ContentView: View {
     @StateObject private var cloud = CloudSyncManager()
     @State private var posts: [LocketPost] = SharedStore.shared.loadPosts()
 
+    @Namespace private var dockNamespace
     @State private var selectedTab: Int = 1
     @State private var activePageID: String? = "camera"
+    @State private var seenPostIDs: Set<String> = SharedStore.shared.loadSeenPostIDs()
 
     @State private var selectedFriendFilterID: String? = nil
     @State private var selectedRecipientIDs: Set<String> = []
@@ -60,6 +62,9 @@ struct ContentView: View {
     // Sheets
     @State private var showSettingsSheet = false
     @State private var showFilterPTBSheet = false
+    @State private var sheetMainTab: Int = 0 // 0 = Khung PTB | 1 = Bộ lọc màu
+    @State private var ptbSheetLayoutTab: PhotoboothLayout = .fourCut
+    @State private var ptbSearchText: String = "" 
     @State private var showCaptionSheet = false
     @State private var showStickerBar = false
     @State private var toastMessage: String?
@@ -68,6 +73,18 @@ struct ContentView: View {
 
     private var isEditingCapture: Bool {
         previewImage != nil || previewVideoURL != nil
+    }
+
+    /// Count ONLY unseen posts sent by friends (NOT your own captured photos!)
+    private var unseenFriendPostsCount: Int {
+        posts.filter { post in
+            !SharedStore.shared.isMyOwnPost(post) && !seenPostIDs.contains(post.id.uuidString)
+        }.count
+    }
+
+    private func markPostSeen(_ postID: UUID) {
+        SharedStore.shared.markPostAsSeen(postID)
+        seenPostIDs.insert(postID.uuidString)
     }
 
     private var filteredPosts: [LocketPost] {
@@ -90,15 +107,15 @@ struct ContentView: View {
                     posts: $posts,
                     theme: currentTheme,
                     accentColor: accentColor,
-                    incomingRequestsCount: cloud.incomingRequests.count,
                     onBackToCamera: {
-                        withAnimation(.easeOut(duration: 0.2)) { selectedTab = 1 }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 1 }
                     },
                     onOpenFriends: {
-                        withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 2 }
                     },
                     onSelectPost: { postID in
-                        withAnimation(.easeOut(duration: 0.2)) {
+                        markPostSeen(postID)
+                        withAnimation(.easeOut(duration: 0.22)) {
                             selectedTab = 1
                             activePageID = postID.uuidString
                         }
@@ -114,7 +131,7 @@ struct ContentView: View {
                     theme: currentTheme,
                     accentColor: accentColor,
                     onBackToCamera: {
-                        withAnimation(.easeOut(duration: 0.2)) { selectedTab = 1 }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 1 }
                     },
                     onOpenSettings: {
                         showSettingsSheet = true
@@ -127,7 +144,18 @@ struct ContentView: View {
                 .tag(2)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: .bottom)
+
+            // ONE SHARED PERSISTENT FLOATING BOTTOM DOCK across Kỷ niệm <-> Camera <-> Bạn bè!
+            if !isEditingCapture && (selectedTab != 1 || activePageID == "camera") {
+                VStack {
+                    Spacer()
+                    sharedFloatingBottomDock
+                        .padding(.bottom, 16)
+                }
+                .zIndex(5)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
 
             if isEditingCapture {
                 captureEditorOverlay
@@ -200,7 +228,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showFilterPTBSheet) {
             filterAndPTBSheet
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showCaptionSheet) {
@@ -296,12 +324,17 @@ struct ContentView: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $activePageID)
+        .onChange(of: activePageID) { _, newID in
+            if let idStr = newID, let uuid = UUID(uuidString: idStr) {
+                markPostSeen(uuid)
+            }
+        }
         .ignoresSafeArea(edges: .bottom)
     }
 
-    // MARK: - PAGE 0: CAMERA LAYOUT
+    // MARK: - PAGE 0: CAMERA LAYOUT (Snug right below iPhone notch/Dynamic Island!)
     private var cameraPage: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             topBar
             Spacer(minLength: 4)
             liveCameraViewfinder
@@ -309,11 +342,11 @@ struct ContentView: View {
             Spacer(minLength: 4)
             cameraBottomControls
             historyPillRow
-            floatingBottomDock
+                .padding(.top, 2)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 52)
-        .padding(.bottom, 22)
+        .padding(.top, 6)
+        .padding(.bottom, 86) // Clean clearance above shared persistent floating dock
     }
 
     private var topBar: some View {
@@ -629,8 +662,8 @@ struct ContentView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                if !posts.isEmpty {
-                    Text("\(posts.count)")
+                if unseenFriendPostsCount > 0 {
+                    Text("\(unseenFriendPostsCount)")
                         .font(.system(size: 13, weight: .heavy, design: .rounded))
                         .foregroundColor(.black)
                         .frame(minWidth: 26, minHeight: 26)
@@ -647,55 +680,59 @@ struct ContentView: View {
         }
     }
 
-    private var floatingBottomDock: some View {
-        HStack(spacing: 22) {
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 0 }
-            } label: {
-                Image(systemName: "calendar")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(selectedTab == 0 ? .white : .white.opacity(0.6))
-                    .frame(width: 44, height: 40)
-            }
+    private var sharedFloatingBottomDock: some View {
+        HStack(spacing: 14) {
+            dockButton(tab: 0, systemName: "calendar", badge: 0)
+            dockButton(tab: 1, systemName: "house.fill", badge: 0)
+            dockButton(tab: 2, systemName: "message.fill", badge: cloud.incomingRequests.count)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial.opacity(0.65))
+        .background(Color.black.opacity(0.32))
+        .clipShape(Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.28), radius: 12, x: 0, y: 4)
+    }
 
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    selectedTab = 1
-                    activePageID = "camera"
+    @ViewBuilder
+    private func dockButton(tab: Int, systemName: String, badge: Int) -> some View {
+        let isActive = (selectedTab == tab)
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                selectedTab = tab
+                if tab == 1 { activePageID = "camera" }
+            }
+        } label: {
+            ZStack {
+                if isActive {
+                    Capsule()
+                        .fill(Color.white.opacity(0.2))
+                        .matchedGeometryEffect(id: "activeDockPill", in: dockNamespace)
                 }
-            } label: {
-                Image(systemName: "house.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 52, height: 42)
-                    .background(Color.white.opacity(0.18))
-                    .clipShape(Capsule())
-            }
 
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
-            } label: {
                 ZStack(alignment: .topTrailing) {
-                    Image(systemName: "message.fill")
+                    Image(systemName: systemName)
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(selectedTab == 2 ? .white : .white.opacity(0.6))
-                        .frame(width: 44, height: 40)
-                    if !cloud.incomingRequests.isEmpty {
-                        Text("\(cloud.incomingRequests.count)")
+                        .foregroundColor(isActive ? .white : .white.opacity(0.62))
+
+                    if badge > 0 {
+                        Text("\(badge)")
                             .font(.system(size: 10, weight: .heavy))
                             .foregroundColor(.black)
-                            .frame(width: 18, height: 18)
+                            .frame(width: 17, height: 17)
                             .background(accentColor)
                             .clipShape(Circle())
-                            .offset(x: 2, y: 0)
+                            .offset(x: 10, y: -7)
                     }
                 }
             }
+            .frame(width: 54, height: 42)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color.black.opacity(0.28))
-        .clipShape(Capsule())
     }
 
     // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Full-Theme Background!)
@@ -724,7 +761,7 @@ struct ContentView: View {
                             .clipShape(Capsule())
                     }
                 }
-                .padding(.top, 52)
+                .padding(.top, 8)
 
                 Spacer(minLength: 2)
 
@@ -909,7 +946,7 @@ struct ContentView: View {
                 Spacer()
                 Color.clear.frame(width: 42, height: 42)
             }
-            .padding(.top, 52)
+            .padding(.top, 8)
 
             Spacer()
 
@@ -989,7 +1026,7 @@ struct ContentView: View {
                         .clipShape(Circle())
                 }
             }
-            .padding(.top, 52)
+            .padding(.top, 8)
 
             Spacer(minLength: 4)
 
@@ -1319,130 +1356,193 @@ struct ContentView: View {
     }
 
     private var filterAndPTBSheet: some View {
-        NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("🎞️ Bộ lọc màu").font(.headline).foregroundColor(.white)
+        let matchingRemoteFrames = RemotePTBFrame.presets.filter { frame in
+            frame.layout == ptbSheetLayoutTab &&
+            (ptbSearchText.trimmingCharacters(in: .whitespaces).isEmpty ||
+             frame.name.localizedCaseInsensitiveContains(ptbSearchText))
+        }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            ForEach(CameraFilterType.allCases) { filter in
-                                Button {
-                                    selectedFilter = filter
-                                    if let raw = rawCapturedImage { applyFilterAsync(filter: filter, to: raw) }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        Circle()
-                                            .fill(LinearGradient(colors: filter.previewColors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                            .frame(width: 54, height: 54)
-                                            .overlay(Circle().stroke(selectedFilter == filter ? accentColor : Color.white.opacity(0.2), lineWidth: selectedFilter == filter ? 3 : 1))
-                                        Text(filter.rawValue)
-                                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                            .foregroundColor(selectedFilter == filter ? accentColor : .white)
-                                    }
-                                }
+        return NavigationView {
+            VStack(spacing: 12) {
+                // Top mode toggle: Khung PTB vs Bộ lọc màu
+                Picker("Chế độ", selection: $sheetMainTab) {
+                    Text("📸 Khung PTB (\(RemotePTBFrame.presets.count))").tag(0)
+                    Text("🎞️ Bộ lọc màu (\(CameraFilterType.allCases.count))").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.top, 6)
+
+                if sheetMainTab == 0 {
+                    // 1-2-3-4 Shot Tab Picker
+                    Picker("Số ảnh", selection: $ptbSheetLayoutTab) {
+                        Text("1 ảnh").tag(PhotoboothLayout.single)
+                        Text("2 ảnh").tag(PhotoboothLayout.twoCut)
+                        Text("3 ảnh").tag(PhotoboothLayout.threeCut)
+                        Text("4 ảnh").tag(PhotoboothLayout.fourCut)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+
+                    // Quick Search + Clear Frame pill
+                    HStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.6))
+                            TextField("Tìm khung (VD: Shin, Kitty, Polaroid...)", text: $ptbSearchText)
+                                .font(.system(size: 13))
+                                .foregroundColor(.white)
+                                .autocorrectionDisabled()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.3))
+                        .clipShape(Capsule())
+
+                        if selectedRemotePTB != nil || ptbTheme != .none {
+                            Button {
+                                selectedRemotePTB = nil
+                                ptbTheme = .none
+                                ptbLayout = .single
+                                ptbShots.removeAll()
+                                showToast("Đã tắt khung Photobooth")
+                            } label: {
+                                Text("Tắt khung")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .foregroundColor(.black)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(accentColor)
+                                    .clipShape(Capsule())
                             }
                         }
                     }
+                    .padding(.horizontal)
 
-                    Divider()
-
-                    Text("📸 Photobooth CamTu (Khung PNG từ GitHub)").font(.headline).foregroundColor(.white)
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            Button {
-                                selectedRemotePTB = nil
-                                ptbShots.removeAll()
-                            } label: {
-                                Text("Tắt khung PNG")
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                                    .foregroundColor(selectedRemotePTB == nil ? .black : .white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 9)
-                                    .background(selectedRemotePTB == nil ? accentColor : Color.white.opacity(0.14))
-                                    .clipShape(Capsule())
-                            }
-
-                            ForEach(RemotePTBFrame.presets) { frame in
+                    // Visual 3-Column Preview Grid of CamTu PNG Frames
+                    ScrollView {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
+                            spacing: 12
+                        ) {
+                            ForEach(matchingRemoteFrames) { frame in
                                 let isChosen = selectedRemotePTB?.id == frame.id
                                 Button {
                                     selectedRemotePTB = frame
                                     ptbLayout = frame.layout
                                     ptbTheme = .none
                                     ptbShots.removeAll()
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    showFilterPTBSheet = false
                                     Task {
                                         isLoadingPTBFrame = true
                                         let loaded = await SharedStore.shared.loadOrDownloadPTBFrame(frame: frame)
                                         isLoadingPTBFrame = false
-                                        showToast(loaded != nil ? "Đã nạp khung \(frame.name) ✨" : "Không tải được khung PNG, sẽ dùng khung cục bộ")
+                                        showToast(loaded != nil ? "Đã chọn \(frame.name) ✨" : "Không tải được khung PNG")
                                     }
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(frame.name)
-                                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                                        Text(frame.layout.rawValue)
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .opacity(0.85)
-                                    }
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        LinearGradient(
-                                            colors: frame.badgeColors.map { Color(hex: $0) },
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
+                                    VStack(spacing: 6) {
+                                        ZStack {
+                                            LinearGradient(
+                                                colors: frame.badgeColors.map { Color(hex: $0) },
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                            AsyncImage(url: URL(string: frame.imageURL)) { phase in
+                                                switch phase {
+                                                case .success(let image):
+                                                    image
+                                                        .resizable()
+                                                        .scaledToFill()
+                                                default:
+                                                    Image(systemName: "photo.on.rectangle")
+                                                        .font(.system(size: 22))
+                                                        .foregroundColor(.white.opacity(0.6))
+                                                }
+                                            }
+                                        }
+                                        .aspectRatio(1, contentMode: .fit)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                .stroke(isChosen ? accentColor : Color.white.opacity(0.18), lineWidth: isChosen ? 3 : 1)
                                         )
-                                    )
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .stroke(isChosen ? accentColor : Color.clear, lineWidth: 2.5)
-                                    )
+
+                                        Text(frame.name)
+                                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                            .foregroundColor(isChosen ? accentColor : .white)
+                                            .lineLimit(1)
+                                    }
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
-                    }
+                        .padding(.horizontal)
+                        .padding(.top, 4)
 
-                    Divider()
+                        // Offline local frames fallback strip
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Khung Offline (Không cần mạng)")
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .foregroundColor(.white.opacity(0.75))
+                                .padding(.horizontal)
 
-                    Text("🖼️ Photobooth Cục Bộ (Offline 100%)").font(.headline).foregroundColor(.white)
-
-                    Picker("Số ảnh", selection: $ptbLayout) {
-                        ForEach(PhotoboothLayout.allCases) { layout in Text(layout.rawValue).tag(layout) }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: ptbLayout) { _, _ in
-                        ptbShots.removeAll()
-                        if selectedRemotePTB?.layout != ptbLayout {
-                            selectedRemotePTB = nil
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(PhotoboothFrameTheme.allCases) { theme in
+                                        Button {
+                                            selectedRemotePTB = nil
+                                            ptbLayout = ptbSheetLayoutTab
+                                            ptbTheme = theme
+                                            ptbShots.removeAll()
+                                            showFilterPTBSheet = false
+                                        } label: {
+                                            Text(theme.rawValue)
+                                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                                .foregroundColor((selectedRemotePTB == nil && ptbTheme == theme) ? .black : .white)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 7)
+                                                .background((selectedRemotePTB == nil && ptbTheme == theme) ? accentColor : Color.black.opacity(0.3))
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
                         }
-                        if ptbLayout != .single && ptbTheme == .none && selectedRemotePTB == nil {
-                            ptbTheme = .classicWhite
-                        }
+                        .padding(.top, 14)
+                        .padding(.bottom, 20)
                     }
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(PhotoboothFrameTheme.allCases) { theme in
+                } else {
+                    // 19 Camera Filters Grid
+                    ScrollView {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
+                            spacing: 16
+                        ) {
+                            ForEach(CameraFilterType.allCases) { filter in
                                 Button {
-                                    selectedRemotePTB = nil
-                                    ptbTheme = theme
+                                    selectedFilter = filter
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    if let raw = rawCapturedImage { applyFilterAsync(filter: filter, to: raw) }
                                 } label: {
-                                    Text(theme.rawValue)
-                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                        .foregroundColor((selectedRemotePTB == nil && ptbTheme == theme) ? .black : .white)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background((selectedRemotePTB == nil && ptbTheme == theme) ? accentColor : Color.white.opacity(0.14))
-                                        .clipShape(Capsule())
+                                    VStack(spacing: 6) {
+                                        Circle()
+                                            .fill(LinearGradient(colors: filter.previewColors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            .frame(width: 58, height: 58)
+                                            .overlay(Circle().stroke(selectedFilter == filter ? accentColor : Color.white.opacity(0.22), lineWidth: selectedFilter == filter ? 3 : 1))
+                                        Text(filter.rawValue)
+                                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                            .foregroundColor(selectedFilter == filter ? accentColor : .white)
+                                            .lineLimit(1)
+                                    }
                                 }
                             }
                         }
+                        .padding()
                     }
                 }
-                .padding()
             }
             .background(
                 LinearGradient(colors: currentTheme.bgHexColors.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom)
@@ -1460,7 +1560,6 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
     }
-
     private var captionPickerSheet: some View {
         NavigationView {
             ScrollView {

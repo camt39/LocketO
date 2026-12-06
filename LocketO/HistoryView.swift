@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
+//  Locket O — V10 Unified UI, Unseen History & 200 PTB Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -10,7 +10,6 @@ struct HistoryView: View {
     @Binding var posts: [LocketPost]
     var theme: CameraTheme
     var accentColor: Color
-    var incomingRequestsCount: Int = 0
     var onBackToCamera: (() -> Void)? = nil
     var onOpenFriends: (() -> Void)? = nil
     var onSelectPost: (UUID) -> Void
@@ -69,143 +68,91 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(hex: "#16181A"), Color(hex: "#111214"), Color(hex: "#0D0E10")],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                HStack {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.2)) { showSimpleGrid.toggle() }
-                    } label: {
-                        Image(systemName: showSimpleGrid ? "calendar" : "square.grid.3x3.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Color.white.opacity(0.1))
-                            .clipShape(Circle())
-                    }
-
-                    Spacer()
-
-                    Text("Kỷ niệm")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+        VStack(spacing: 0) {
+            // Header aligned cleanly right below the iPhone notch/Dynamic Island
+            HStack {
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { showSimpleGrid.toggle() }
+                } label: {
+                    Image(systemName: showSimpleGrid ? "calendar" : "square.grid.3x3.fill")
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.white)
-
-                    Spacer()
-
-                    Button {
-                        onOpenFriends?()
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(Color.white.opacity(0.14))
-                                .frame(width: 40, height: 40)
-                            Text(String(SharedStore.shared.displayName.prefix(1)).uppercased())
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                        }
-                        .overlay(Circle().stroke(accentColor, lineWidth: 2))
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 56)
-                .padding(.bottom, 12)
-
-                if showSimpleGrid {
-                    simpleThreeColumnGrid
-                } else {
-                    memoriesCalendarScroll
+                        .frame(width: 42, height: 42)
+                        .background(Color.black.opacity(0.28))
+                        .clipShape(Circle())
                 }
 
-                HStack(spacing: 16) {
-                    HStack(spacing: 6) {
-                        Text("💛")
-                        Text("\(posts.count)")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                        Text("Locket")
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.55))
-                    }
+                Spacer()
 
-                    Rectangle()
-                        .fill(Color.white.opacity(0.18))
-                        .frame(width: 1, height: 18)
+                Text("Kỷ niệm")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
 
-                    HStack(spacing: 5) {
-                        Text("🔥")
-                        Text("chuỗi")
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.55))
-                        Text("\(currentStreakDays) ngày")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                Spacer()
+
+                Button {
+                    onOpenFriends?()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(Color.black.opacity(0.35))
+                            .frame(width: 42, height: 42)
+                        Text(String(SharedStore.shared.displayName.prefix(1)).uppercased())
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                     }
+                    .overlay(Circle().stroke(accentColor, lineWidth: 2))
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(Color.white.opacity(0.08))
-                .clipShape(Capsule())
-                .padding(.bottom, 14)
-
-                HStack(spacing: 22) {
-                    Button {
-                    } label: {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 52, height: 42)
-                            .background(Color.white.opacity(0.18))
-                            .clipShape(Capsule())
-                    }
-
-                    Button {
-                        onBackToCamera?()
-                    } label: {
-                        Image(systemName: "house.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.6))
-                            .frame(width: 44, height: 40)
-                    }
-
-                    Button {
-                        onOpenFriends?()
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "message.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.6))
-                                .frame(width: 44, height: 40)
-                            if incomingRequestsCount > 0 {
-                                Text("\(incomingRequestsCount)")
-                                    .font(.system(size: 10, weight: .heavy))
-                                    .foregroundColor(.black)
-                                    .frame(width: 18, height: 18)
-                                    .background(accentColor)
-                                    .clipShape(Circle())
-                                    .offset(x: 2, y: 0)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.1))
-                .clipShape(Capsule())
-                .padding(.bottom, 22)
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 10)
+
+            if showSimpleGrid {
+                simpleThreeColumnGrid
+            } else {
+                memoriesCalendarScroll
+            }
+
+            // Bottom Stats Pill: "💛 X Locket | 🔥 chuỗi Y ngày"
+            HStack(spacing: 16) {
+                HStack(spacing: 6) {
+                    Text("💛")
+                    Text("\(posts.count)")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("Locket")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.65))
+                }
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.2))
+                    .frame(width: 1, height: 16)
+
+                HStack(spacing: 5) {
+                    Text("🔥")
+                    Text("chuỗi")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.65))
+                    Text("\(currentStreakDays) ngày")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 10)
+            .background(Color.black.opacity(0.28))
+            .clipShape(Capsule())
+            .padding(.bottom, 82) // Reserve exact room for the shared floating bottom dock
         }
+        .background(Color.clear)
         .preferredColorScheme(.dark)
     }
 
     private var memoriesCalendarScroll: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 if !posts.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         LazyVGrid(
@@ -218,22 +165,22 @@ struct HistoryView: View {
                             }
                         }
                     }
-                    .padding(16)
-                    .background(Color.white.opacity(0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .padding(14)
+                    .background(Color.black.opacity(0.24))
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 }
 
                 Text("⋮")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.white.opacity(0.28))
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white.opacity(0.32))
 
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text(monthTitle)
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                         Spacer()
-                        HStack(spacing: 12) {
+                        HStack(spacing: 14) {
                             Button {
                                 if let prev = calendar.date(byAdding: .month, value: -1, to: displayedMonth) {
                                     displayedMonth = prev
@@ -241,7 +188,7 @@ struct HistoryView: View {
                             } label: {
                                 Image(systemName: "chevron.left")
                                     .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.7))
+                                    .foregroundColor(.white.opacity(0.8))
                             }
                             Button {
                                 if let next = calendar.date(byAdding: .month, value: 1, to: displayedMonth) {
@@ -250,7 +197,7 @@ struct HistoryView: View {
                             } label: {
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.7))
+                                    .foregroundColor(.white.opacity(0.8))
                             }
                         }
                     }
@@ -293,12 +240,12 @@ struct HistoryView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.white.opacity(0.07))
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .padding(14)
+                .background(Color.black.opacity(0.24))
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .padding(.bottom, 12)
         }
     }
 

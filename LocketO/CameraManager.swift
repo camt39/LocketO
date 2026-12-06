@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
+//  Locket O — V15 Centered History & Silky Smooth Scroll
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
+//  Locket O — V15 Centered History & Silky Smooth Scroll
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -187,6 +187,7 @@ struct ContentView: View {
 
                     if let post = currentActiveFeedPost {
                         stickyHistoryBottomArea(for: post)
+                            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: activePageID)
                     } else {
                         stickyHistoryDockRow(for: nil)
                             .padding(.bottom, 10)
@@ -377,7 +378,7 @@ struct ContentView: View {
         avatarFrame = SharedStore.shared.avatarFrameStyle
     }
 
-    // MARK: - TAB 1: VERTICAL PAGING
+    // MARK: - TAB 1: VERTICAL PAGING (Centered History + Interactive 120Hz Scroll Transition + Prefetch)
     private var verticalCameraAndFeedTab: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
@@ -393,6 +394,12 @@ struct ContentView: View {
                     ForEach(filteredPosts) { post in
                         feedPostPage(post)
                             .containerRelativeFrame([.horizontal, .vertical])
+                            .scrollTransition(.interactive, axis: .vertical) { content, phase in
+                                content
+                                    .scaleEffect(phase.isIdentity ? 1.0 : 0.91)
+                                    .opacity(phase.isIdentity ? 1.0 : 0.42)
+                                    .offset(y: phase.value * -20)
+                            }
                             .id(post.id.uuidString)
                     }
                 }
@@ -404,9 +411,29 @@ struct ContentView: View {
         .onChange(of: activePageID) { _, newID in
             if let idStr = newID, let uuid = UUID(uuidString: idStr) {
                 markPostSeen(uuid)
+                prefetchSurroundingPosts(around: uuid)
+            } else if newID == "camera" {
+                prefetchInitialFeedPosts()
             }
         }
+        .onAppear {
+            prefetchInitialFeedPosts()
+        }
         .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func prefetchInitialFeedPosts() {
+        let names = filteredPosts.prefix(3).map { $0.imageFileName }
+        SharedStore.shared.prefetchImages(fileNames: names)
+    }
+
+    private func prefetchSurroundingPosts(around postID: UUID) {
+        let list = filteredPosts
+        guard let idx = list.firstIndex(where: { $0.id == postID }) else { return }
+        let start = max(0, idx - 1)
+        let end = min(list.count - 1, idx + 2)
+        let names = (start...end).map { list[$0].imageFileName }
+        SharedStore.shared.prefetchImages(fileNames: names)
     }
 
     // MARK: - PAGE 0: CAMERA LAYOUT (Pixel-locked 44pt header + 24pt gap + 6pt-inset square!)
@@ -1071,8 +1098,7 @@ struct ContentView: View {
         let friendProfile = cloud.friends.first { $0.id == post.authorID }
 
         VStack(spacing: 0) {
-            // Exact top clearance matching Camera & Editor (44pt sticky header + 24pt gap = 68pt + 4pt top)
-            Spacer().frame(height: 72)
+            Spacer(minLength: 0)
 
             GeometryReader { geo in
                 let side = geo.size.width
@@ -1101,14 +1127,10 @@ struct ContentView: View {
                             }
                             Spacer()
                         }
-                    } else if let img = SharedStore.shared.loadImage(fileName: post.imageFileName) {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFill()
+                    } else {
+                        AsyncPostImageView(fileName: post.imageFileName)
                             .frame(width: side, height: side)
                             .clipped()
-                    } else {
-                        Color(hex: "#1C1C1E").frame(width: side, height: side)
                     }
 
                     if let sticker = post.stickerEmoji, !sticker.isEmpty {
@@ -1192,7 +1214,8 @@ struct ContentView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.bottom, 148) // Clean clearance above sticky bottom bar
+        .padding(.top, 56)
+        .padding(.bottom, 148) // Centered vertically between sticky top bar & sticky bottom bar
     }
 
     // MARK: - STICKY HISTORY HEADER (Fixed while scrolling posts!)
@@ -2260,6 +2283,33 @@ struct CachedPTBThumbView: View {
         .task(id: frame.id) {
             if uiImage == nil {
                 uiImage = await SharedStore.shared.loadOrDownloadPTBThumb(frame: frame)
+            }
+        }
+    }
+}
+
+// MARK: - Zero-Stutter Async Pre-Decoded Feed Image View (120Hz Smooth Scroll)
+struct AsyncPostImageView: View {
+    let fileName: String
+    @State private var uiImage: UIImage? = nil
+
+    var body: some View {
+        Group {
+            if let img = uiImage ?? SharedStore.shared.loadCachedImage(fileName: fileName) {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Color(hex: "#1C1C1E")
+            }
+        }
+        .task(id: fileName) {
+            if uiImage == nil {
+                if let cached = SharedStore.shared.loadCachedImage(fileName: fileName) {
+                    uiImage = cached
+                } else {
+                    uiImage = await SharedStore.shared.loadImageAsync(fileName: fileName)
+                }
             }
         }
     }

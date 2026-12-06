@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V14 Sticky History, Widget Fix & Fast PTB Cache
+//  Locket O — V15 Centered History & Silky Smooth Scroll
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -37,7 +37,7 @@ final class SharedStore {
     private let authUsernameKey = "locketo_auth_username"
 
     init() {
-        imageCache.countLimit = 30
+        imageCache.countLimit = 60
         thumbCache.countLimit = 120
     }
 
@@ -576,6 +576,10 @@ final class SharedStore {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    func loadCachedImage(fileName: String) -> UIImage? {
+        imageCache.object(forKey: fileName as NSString)
+    }
+
     func loadImage(fileName: String) -> UIImage? {
         if let cached = imageCache.object(forKey: fileName as NSString) {
             return cached
@@ -583,8 +587,35 @@ final class SharedStore {
         let fileURL = imagesFolderURL.appendingPathComponent(fileName)
         guard let data = try? Data(contentsOf: fileURL),
               let img = UIImage(data: data) else { return nil }
-        imageCache.setObject(img, forKey: fileName as NSString)
-        return img
+        let decoded = img.preparingForDisplay() ?? img
+        imageCache.setObject(decoded, forKey: fileName as NSString)
+        return decoded
+    }
+
+    func loadImageAsync(fileName: String) async -> UIImage? {
+        if let cached = imageCache.object(forKey: fileName as NSString) {
+            return cached
+        }
+        let fileURL = imagesFolderURL.appendingPathComponent(fileName)
+        return await Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
+            guard let data = try? Data(contentsOf: fileURL),
+                  let raw = UIImage(data: data) else { return nil }
+            let decoded = raw.preparingForDisplay() ?? raw
+            self?.imageCache.setObject(decoded, forKey: fileName as NSString)
+            return decoded
+        }.value
+    }
+
+    func prefetchImages(fileNames: [String]) {
+        for name in fileNames where imageCache.object(forKey: name as NSString) == nil {
+            let fileURL = imagesFolderURL.appendingPathComponent(name)
+            Task.detached(priority: .utility) { [weak self] in
+                guard let data = try? Data(contentsOf: fileURL),
+                      let raw = UIImage(data: data) else { return }
+                let decoded = raw.preparingForDisplay() ?? raw
+                self?.imageCache.setObject(decoded, forKey: name as NSString)
+            }
+        }
     }
 
     func loadThumbnail(fileName: String) -> UIImage? {

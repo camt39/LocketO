@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V8 CamTu Locket Gold Edition
+//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -38,6 +38,11 @@ struct ContentView: View {
 
     @State private var selectedFilter: CameraFilterType = .original
     @State private var baseZoomFactor: CGFloat = 1.0
+
+    // Tap-to-Focus & Exposure Brightness Slider (kéo sáng tối như Camera iOS)
+    @State private var focusPoint: CGPoint? = nil
+    @State private var showExposureHUD: Bool = false
+    @State private var hideExposureWorkItem: DispatchWorkItem?
 
     // Photobooth State (Local + Remote GitHub PNG from camt39/LocketGold!)
     @State private var ptbLayout: PhotoboothLayout = .single
@@ -85,8 +90,12 @@ struct ContentView: View {
                     posts: $posts,
                     theme: currentTheme,
                     accentColor: accentColor,
+                    incomingRequestsCount: cloud.incomingRequests.count,
                     onBackToCamera: {
                         withAnimation(.easeOut(duration: 0.2)) { selectedTab = 1 }
+                    },
+                    onOpenFriends: {
+                        withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
                     },
                     onSelectPost: { postID in
                         withAnimation(.easeOut(duration: 0.2)) {
@@ -201,6 +210,62 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Native iOS Camera-style Exposure Brightness Slider (Kéo sáng tối)
+    private var exposureSliderHUD: some View {
+        let trackHeight: CGFloat = 148
+        let normalized = CGFloat((camera.exposureBias + 2.0) / 4.0)
+        let knobY = (1.0 - normalized) * trackHeight
+
+        return VStack(spacing: 6) {
+            Text(String(format: "%+.1f", camera.exposureBias))
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(Color(hex: "#FFD60A"))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.black.opacity(0.55))
+                .clipShape(Capsule())
+
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(Color.white.opacity(0.35))
+                    .frame(width: 3, height: trackHeight)
+
+                Image(systemName: "sun.max.fill")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(Color(hex: "#FFD60A"))
+                    .shadow(color: .black.opacity(0.6), radius: 3)
+                    .offset(y: max(0, min(trackHeight - 18, knobY - 9)))
+            }
+            .frame(width: 38, height: trackHeight)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { val in
+                        let clampedY = max(0, min(trackHeight, val.location.y))
+                        let ratio = Float(1.0 - (clampedY / trackHeight))
+                        let bias = (ratio * 4.0) - 2.0
+                        camera.setExposureBias(bias)
+                        scheduleHideExposureHUD()
+                    }
+            )
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .background(Color.black.opacity(0.28))
+        .clipShape(Capsule())
+    }
+
+    private func scheduleHideExposureHUD() {
+        hideExposureWorkItem?.cancel()
+        let item = DispatchWorkItem {
+            withAnimation(.easeOut(duration: 0.25)) {
+                showExposureHUD = false
+            }
+        }
+        hideExposureWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8, execute: item)
+    }
+
     private func reloadSettings() {
         currentTheme = SharedStore.shared.cameraTheme
         accentColor = Color(hex: currentTheme.accentHex)
@@ -310,15 +375,48 @@ struct ContentView: View {
                 if camera.isAuthorized {
                     CameraPreviewView(session: camera.session)
                         .frame(width: side, height: side)
+                        .contentShape(Rectangle())
                         .onTapGesture(count: 2) {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             camera.flipCamera()
                         }
-                        .gesture(
+                        .simultaneousGesture(
+                            SpatialTapGesture()
+                                .onEnded { value in
+                                    let loc = value.location
+                                    focusPoint = loc
+                                    let norm = CGPoint(x: loc.y / max(1, side), y: 1.0 - (loc.x / max(1, side)))
+                                    camera.focusAndExpose(at: norm)
+                                    withAnimation(.easeOut(duration: 0.15)) {
+                                        showExposureHUD = true
+                                    }
+                                    scheduleHideExposureHUD()
+                                }
+                        )
+                        .simultaneousGesture(
                             MagnificationGesture()
                                 .onChanged { value in camera.setZoom(baseZoomFactor * value) }
                                 .onEnded { _ in baseZoomFactor = camera.zoomFactor }
                         )
+                        .overlay(alignment: .trailing) {
+                            if showExposureHUD {
+                                exposureSliderHUD
+                                    .padding(.trailing, 16)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .overlay {
+                            if showExposureHUD, let pt = focusPoint {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(Color(hex: "#FFD60A"), lineWidth: 1.8)
+                                    .frame(width: 64, height: 64)
+                                    .position(
+                                        x: min(max(44, pt.x), side - 44),
+                                        y: min(max(44, pt.y), side - 44)
+                                    )
+                                    .allowsHitTesting(false)
+                            }
+                        }
                 } else {
                     VStack(spacing: 10) {
                         Image(systemName: "camera.fill").font(.system(size: 36)).foregroundColor(.gray)
@@ -340,9 +438,9 @@ struct ContentView: View {
                         } label: {
                             Image(systemName: camera.isMicEnabled ? "mic.fill" : "mic.slash.fill")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(camera.isMicEnabled ? .white : .white.opacity(0.75))
+                                .foregroundColor(.white)
                                 .frame(width: 38, height: 38)
-                                .background(Color.black.opacity(0.38))
+                                .background(camera.isMicEnabled ? Color.black.opacity(0.38) : Color(hex: "#C96A12"))
                                 .clipShape(Circle())
                         }
 
@@ -436,10 +534,24 @@ struct ContentView: View {
     private var cameraBottomControls: some View {
         HStack {
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                Image(systemName: "photo.stack")
-                    .font(.system(size: 25, weight: .medium))
-                    .foregroundColor(.white)
-                    .frame(width: 56, height: 56)
+                if let latest = posts.first, let thumb = SharedStore.shared.loadThumbnail(fileName: latest.imageFileName) {
+                    Image(uiImage: thumb)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                        )
+                        .rotationEffect(.degrees(-4))
+                        .frame(width: 56, height: 56)
+                } else {
+                    Image(systemName: "photo.stack")
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundColor(.white)
+                        .frame(width: 56, height: 56)
+                }
             }
             .disabled(camera.isRecordingVideo)
 
@@ -540,7 +652,7 @@ struct ContentView: View {
             Button {
                 withAnimation(.easeOut(duration: 0.2)) { selectedTab = 0 }
             } label: {
-                Image(systemName: "square.grid.3x3.fill")
+                Image(systemName: "calendar")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(selectedTab == 0 ? .white : .white.opacity(0.6))
                     .frame(width: 44, height: 40)

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V8 CamTu Locket Gold Edition
+//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -162,7 +162,7 @@ final class FilterEngine {
         return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    /// Composes 1/2/3/4 shots into either a local styled Photobooth OR a transparent PNG frame downloaded from camt39/LocketGold!
+    /// Composes 1/2/3/4 shots into either a local styled Photobooth OR an auto-aligned transparent PNG frame!
     func composePhotobooth(
         shots: [UIImage],
         layout: PhotoboothLayout,
@@ -172,47 +172,55 @@ final class FilterEngine {
         let canvasSize = CGSize(width: 1080, height: 1080)
         let renderer = UIGraphicsImageRenderer(size: canvasSize)
 
+        let detectedSlots: [CGRect] = overlayPNG.map {
+            detectTransparentSlots(in: $0, expectedCount: layout.shotCount, canvasSize: canvasSize)
+        } ?? []
+
         return renderer.image { ctx in
-            let bgColor = overlayPNG != nil ? UIColor.black : UIColor(hex: theme.bgHex)
+            let bgColor = overlayPNG != nil ? UIColor.white : UIColor(hex: theme.bgHex)
             bgColor.setFill()
             ctx.fill(CGRect(origin: .zero, size: canvasSize))
 
             let hasLocalFrame = (overlayPNG == nil && theme != .none)
-            let pad: CGFloat = overlayPNG != nil ? 28 : (hasLocalFrame ? 38 : 0)
-            let bottomFooter: CGFloat = overlayPNG != nil ? 28 : (hasLocalFrame ? 96 : 0)
-            let gap: CGFloat = overlayPNG != nil ? 16 : 18
-
-            let contentW = canvasSize.width - pad * 2
-            let contentH = canvasSize.height - pad - bottomFooter
-
             var rects: [CGRect] = []
-            switch layout {
-            case .single:
-                rects = [overlayPNG != nil ? CGRect(origin: .zero, size: canvasSize) : CGRect(x: pad, y: pad, width: contentW, height: contentH)]
-            case .twoCut:
-                let w = (contentW - gap) / 2
-                rects = [
-                    CGRect(x: pad, y: pad, width: w, height: contentH),
-                    CGRect(x: pad + w + gap, y: pad, width: w, height: contentH)
-                ]
-            case .threeCut:
-                let topH = (contentH - gap) * 0.52
-                let botH = contentH - gap - topH
-                let botW = (contentW - gap) / 2
-                rects = [
-                    CGRect(x: pad, y: pad, width: contentW, height: topH),
-                    CGRect(x: pad, y: pad + topH + gap, width: botW, height: botH),
-                    CGRect(x: pad + botW + gap, y: pad + topH + gap, width: botW, height: botH)
-                ]
-            case .fourCut:
-                let w = (contentW - gap) / 2
-                let h = (contentH - gap) / 2
-                rects = [
-                    CGRect(x: pad, y: pad, width: w, height: h),
-                    CGRect(x: pad + w + gap, y: pad, width: w, height: h),
-                    CGRect(x: pad, y: pad + h + gap, width: w, height: h),
-                    CGRect(x: pad + w + gap, y: pad + h + gap, width: w, height: h)
-                ]
+
+            if !detectedSlots.isEmpty {
+                rects = detectedSlots
+            } else {
+                let pad: CGFloat = hasLocalFrame ? 38 : (overlayPNG != nil ? 24 : 0)
+                let bottomFooter: CGFloat = hasLocalFrame ? 96 : (overlayPNG != nil ? 24 : 0)
+                let gap: CGFloat = 18
+                let contentW = canvasSize.width - pad * 2
+                let contentH = canvasSize.height - pad - bottomFooter
+
+                switch layout {
+                case .single:
+                    rects = [overlayPNG != nil ? CGRect(origin: .zero, size: canvasSize) : CGRect(x: pad, y: pad, width: contentW, height: contentH)]
+                case .twoCut:
+                    let w = (contentW - gap) / 2
+                    rects = [
+                        CGRect(x: pad, y: pad, width: w, height: contentH),
+                        CGRect(x: pad + w + gap, y: pad, width: w, height: contentH)
+                    ]
+                case .threeCut:
+                    let topH = (contentH - gap) * 0.52
+                    let botH = contentH - gap - topH
+                    let botW = (contentW - gap) / 2
+                    rects = [
+                        CGRect(x: pad, y: pad, width: contentW, height: topH),
+                        CGRect(x: pad, y: pad + topH + gap, width: botW, height: botH),
+                        CGRect(x: pad + botW + gap, y: pad + topH + gap, width: botW, height: botH)
+                    ]
+                case .fourCut:
+                    let w = (contentW - gap) / 2
+                    let h = (contentH - gap) / 2
+                    rects = [
+                        CGRect(x: pad, y: pad, width: w, height: h),
+                        CGRect(x: pad + w + gap, y: pad, width: w, height: h),
+                        CGRect(x: pad, y: pad + h + gap, width: w, height: h),
+                        CGRect(x: pad + w + gap, y: pad + h + gap, width: w, height: h)
+                    ]
+                }
             }
 
             for (idx, rect) in rects.enumerated() {
@@ -228,7 +236,6 @@ final class FilterEngine {
             }
 
             if let overlayPNG {
-                // Draw transparent PNG frame from camt39/LocketGold right over the shots!
                 overlayPNG.draw(in: CGRect(origin: .zero, size: canvasSize))
             } else if hasLocalFrame && !theme.badgeText.isEmpty {
                 let attrs: [NSAttributedString.Key: Any] = [
@@ -239,10 +246,153 @@ final class FilterEngine {
                 let size = text.size(withAttributes: attrs)
                 let textPoint = CGPoint(
                     x: (canvasSize.width - size.width) / 2,
-                    y: canvasSize.height - bottomFooter + (bottomFooter - size.height) / 2 - 4
+                    y: canvasSize.height - 96 + (96 - size.height) / 2 - 4
                 )
                 text.draw(at: textPoint, withAttributes: attrs)
             }
+        }
+    }
+
+    /// Scans the PNG alpha channel at 128x128 (~2ms) to find exact interior transparent photo cutouts.
+    private func detectTransparentSlots(in image: UIImage, expectedCount: Int, canvasSize: CGSize) -> [CGRect] {
+        guard let cgImage = image.cgImage else { return [] }
+        let gridW = 128
+        let gridH = 128
+        var pixels = [UInt8](repeating: 0, count: gridW * gridH * 4)
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: gridW,
+            height: gridH,
+            bitsPerComponent: 8,
+            bytesPerRow: gridW * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return [] }
+
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: gridW, height: gridH))
+
+        var isTrans = [Bool](repeating: false, count: gridW * gridH)
+        for i in 0..<(gridW * gridH) {
+            isTrans[i] = pixels[i * 4 + 3] < 140
+        }
+
+        // 1. Flood-fill exterior transparent margins from outer edges
+        var visited = [Bool](repeating: false, count: gridW * gridH)
+        var queue = [Int]()
+        queue.reserveCapacity(gridW * gridH / 4)
+
+        func enqueueIfTrans(_ x: Int, _ y: Int) {
+            let idx = y * gridW + x
+            if isTrans[idx] && !visited[idx] {
+                visited[idx] = true
+                queue.append(idx)
+            }
+        }
+
+        for x in 0..<gridW {
+            enqueueIfTrans(x, 0)
+            enqueueIfTrans(x, gridH - 1)
+        }
+        for y in 0..<gridH {
+            enqueueIfTrans(0, y)
+            enqueueIfTrans(gridW - 1, y)
+        }
+
+        var head = 0
+        while head < queue.count {
+            let cur = queue[head]
+            head += 1
+            let cx = cur % gridW
+            let cy = cur / gridW
+            if cx > 0 { enqueueIfTrans(cx - 1, cy) }
+            if cx + 1 < gridW { enqueueIfTrans(cx + 1, cy) }
+            if cy > 0 { enqueueIfTrans(cx, cy - 1) }
+            if cy + 1 < gridH { enqueueIfTrans(cx, cy + 1) }
+        }
+
+        if expectedCount == 1 {
+            var interiorCount = 0
+            for i in 0..<(gridW * gridH) where isTrans[i] && !visited[i] {
+                interiorCount += 1
+            }
+            if interiorCount < 250 {
+                return [CGRect(origin: .zero, size: canvasSize)]
+            }
+        }
+
+        // 2. Find connected interior transparent holes
+        struct Hole {
+            var minX: Int
+            var minY: Int
+            var maxX: Int
+            var maxY: Int
+            var area: Int
+        }
+
+        var holes: [Hole] = []
+        for y in 1..<(gridH - 1) {
+            for x in 1..<(gridW - 1) {
+                let startIdx = y * gridW + x
+                if isTrans[startIdx] && !visited[startIdx] {
+                    visited[startIdx] = true
+                    var compQueue = [startIdx]
+                    var cHead = 0
+                    var minX = x, maxX = x, minY = y, maxY = y
+
+                    while cHead < compQueue.count {
+                        let cur = compQueue[cHead]
+                        cHead += 1
+                        let cx = cur % gridW
+                        let cy = cur / gridW
+                        if cx < minX { minX = cx }
+                        if cx > maxX { maxX = cx }
+                        if cy < minY { minY = cy }
+                        if cy > maxY { maxY = cy }
+
+                        let neighbors = [
+                            (cx - 1, cy), (cx + 1, cy),
+                            (cx, cy - 1), (cx, cy + 1)
+                        ]
+                        for (nx, ny) in neighbors {
+                            if nx >= 0 && nx < gridW && ny >= 0 && ny < gridH {
+                                let nIdx = ny * gridW + nx
+                                if isTrans[nIdx] && !visited[nIdx] {
+                                    visited[nIdx] = true
+                                    compQueue.append(nIdx)
+                                }
+                            }
+                        }
+                    }
+
+                    if compQueue.count >= 180 {
+                        holes.append(Hole(minX: minX, minY: minY, maxX: maxX, maxY: maxY, area: compQueue.count))
+                    }
+                }
+            }
+        }
+
+        guard !holes.isEmpty else { return [] }
+
+        let topHoles = Array(holes.sorted { $0.area > $1.area }.prefix(expectedCount))
+        let sortedHoles = topHoles.sorted { a, b in
+            if abs(a.minY - b.minY) > 14 {
+                return a.minY < b.minY
+            }
+            return a.minX < b.minX
+        }
+
+        let scaleX = canvasSize.width / CGFloat(gridW)
+        let scaleY = canvasSize.height / CGFloat(gridH)
+        let tuckPad: CGFloat = 10.0
+
+        return sortedHoles.map { h in
+            let x = max(0, CGFloat(h.minX) * scaleX - tuckPad)
+            let y = max(0, CGFloat(h.minY) * scaleY - tuckPad)
+            let right = min(canvasSize.width, CGFloat(h.maxX + 1) * scaleX + tuckPad)
+            let bottom = min(canvasSize.height, CGFloat(h.maxY + 1) * scaleY + tuckPad)
+            return CGRect(x: x, y: y, width: max(10, right - x), height: max(10, bottom - y))
         }
     }
 

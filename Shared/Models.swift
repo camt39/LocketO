@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V8 CamTu Locket Gold Edition
+//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -199,6 +199,26 @@ struct RemotePTBFrame: Codable, Equatable, Identifiable {
     static let camtuBase = "https://raw.githubusercontent.com/camt39/LocketGold/main/images/"
 
     static let presets: [RemotePTBFrame] = [
+        // 9 khung tự chế CamTu
+        RemotePTBFrame(id: "pb_khung4_stardust", name: "Stardust ✨", layout: .fourCut, imageURL: camtuBase + "pb_khung4_stardust.png", badgeColors: ["#1B2845", "#D4AF37"]),
+        RemotePTBFrame(id: "pb_khung4_kodak400", name: "Kodak 400 🎞️", layout: .fourCut, imageURL: camtuBase + "pb_khung4_kodak400.png", badgeColors: ["#B86B28", "#F2D2A9"]),
+        RemotePTBFrame(id: "pb_khung4_bloom_diary", name: "Bloom Diary 🌸", layout: .fourCut, imageURL: camtuBase + "pb_khung4_bloom_diary.png", badgeColors: ["#7E9A7B", "#E6EAD8"]),
+        RemotePTBFrame(id: "pb_khung4_besties", name: "Besties Y2K 💅", layout: .fourCut, imageURL: camtuBase + "pb_khung4_besties.png", badgeColors: ["#4A7298", "#D2E2F2"]),
+        RemotePTBFrame(id: "pb_khung2_shin_chan", name: "Shin-Chan Neon", layout: .twoCut, imageURL: camtuBase + "pb_khung2_shin_chan.png", badgeColors: ["#2B3A67", "#E6F468"]),
+        RemotePTBFrame(id: "pb_khung2_cafeday", name: "Café Day ☕", layout: .twoCut, imageURL: camtuBase + "pb_khung2_cafeday.png", badgeColors: ["#8CA876", "#EFE8D8"]),
+        RemotePTBFrame(id: "pb_khung3_pixel1", name: "Player 1 Pixel 🎮", layout: .threeCut, imageURL: camtuBase + "pb_khung3_pixel1.png", badgeColors: ["#5B3E96", "#6FE7FF"]),
+        RemotePTBFrame(id: "pb_khung3_music", name: "Now Playing 🎵", layout: .threeCut, imageURL: camtuBase + "pb_khung3_music.png", badgeColors: ["#2E3868", "#B9A8D9"]),
+        RemotePTBFrame(id: "pb_khung3_daily_us", name: "The Daily Us 📰", layout: .threeCut, imageURL: camtuBase + "pb_khung3_daily_us.png", badgeColors: ["#3A3A3A", "#E5DFD3"]),
+
+        // Khung 2-3-4 ảnh nổi bật từ Locket_Popup_Camtu-v9_final
+        RemotePTBFrame(id: "pb_khung2_Polaroid_vintage", name: "Polaroid Vintage", layout: .twoCut, imageURL: camtuBase + "pb_khung2_Polaroid_vintage.png", badgeColors: ["#8D7B66", "#E7DDCC"]),
+        RemotePTBFrame(id: "pb_khung2_soulmate", name: "Soulmate 💞", layout: .twoCut, imageURL: camtuBase + "pb_khung2_soulmate.png", badgeColors: ["#353535", "#D6CBB8"]),
+        RemotePTBFrame(id: "pb_khung3_photo_iphone", name: "Photo iPhone 📱", layout: .threeCut, imageURL: camtuBase + "pb_khung3_photo_iphone.png", badgeColors: ["#CAC9D2", "#EE7472"]),
+        RemotePTBFrame(id: "pb_khung3_Vinyl", name: "Vinyl Memories 🎵", layout: .threeCut, imageURL: camtuBase + "pb_khung3_Vinyl.png", badgeColors: ["#581C24", "#A33A42"]),
+        RemotePTBFrame(id: "pb_khung4_berry_days", name: "Berry Days 🍓", layout: .fourCut, imageURL: camtuBase + "pb_khung4_berry_days.png", badgeColors: ["#FFB6C1", "#FF69B4"]),
+        RemotePTBFrame(id: "pb_khung4_holo_4cut", name: "Y2K Holo 4 ô", layout: .fourCut, imageURL: camtuBase + "pb_khung4_holo_4cut.png", badgeColors: ["#C4B5FD", "#E0E7FF"]),
+        RemotePTBFrame(id: "pb_khung4_shin1", name: "Shin Xanh 4 ô", layout: .fourCut, imageURL: camtuBase + "pb_khung4_shin1.png", badgeColors: ["#279ED6", "#CDEFFC"]),
+
         // 1 ảnh
         RemotePTBFrame(id: "pb_khung1_sao_kinh_mo", name: "Sao Trên Kính Mờ ✨", layout: .single, imageURL: camtuBase + "pb_khung1_sao_kinh_mo.png", badgeColors: ["#334155", "#94A3B8"]),
         RemotePTBFrame(id: "cmt_lien_quan_love_lop", name: "Liên Quân: Love Hay Lớp", layout: .single, imageURL: camtuBase + "cmt_lien_quan_love_lop.png", badgeColors: ["#1D4ED8", "#93C5FD"]),

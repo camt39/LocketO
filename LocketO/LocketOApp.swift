@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V8 CamTu Locket Gold Edition
+//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================

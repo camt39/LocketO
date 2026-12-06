@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V8 CamTu Locket Gold Edition
+//  Locket O — V9 Pro UI, Auto-Align PTB & Exposure Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -16,6 +16,7 @@ final class CameraManager: NSObject, ObservableObject {
     @Published var isRecordingVideo = false
     @Published var recordingSeconds: Double = 0
     @Published var zoomFactor: CGFloat = 1.0
+    @Published var exposureBias: Float = 0.0
     @Published var errorMessage: String?
 
     var maxVideoDuration: Double = 15.0
@@ -115,6 +116,7 @@ final class CameraManager: NSObject, ObservableObject {
         DispatchQueue.main.async {
             self.isUsingFrontCamera = nextFront
             self.zoomFactor = 1.0
+            self.exposureBias = 0.0
         }
         sessionQueue.async {
             self.configureSession(position: nextFront ? .front : .back)
@@ -138,6 +140,46 @@ final class CameraManager: NSObject, ObservableObject {
                 device.videoZoomFactor = clamped
                 device.unlockForConfiguration()
                 DispatchQueue.main.async { self.zoomFactor = clamped }
+            } catch {}
+        }
+    }
+
+    func setExposureBias(_ bias: Float) {
+        let clamped = max(-2.0, min(bias, 2.0))
+        DispatchQueue.main.async { self.exposureBias = clamped }
+        sessionQueue.async {
+            guard let device = self.currentVideoInput?.device else { return }
+            let minB = max(device.minExposureTargetBias, -2.5)
+            let maxB = min(device.maxExposureTargetBias, 2.5)
+            let target = max(minB, min(clamped, maxB))
+            do {
+                try device.lockForConfiguration()
+                device.setExposureTargetBias(target, completionHandler: nil)
+                device.unlockForConfiguration()
+            } catch {}
+        }
+    }
+
+    func focusAndExpose(at normalizedPoint: CGPoint) {
+        sessionQueue.async {
+            guard let device = self.currentVideoInput?.device else { return }
+            let pt = CGPoint(
+                x: max(0, min(1, normalizedPoint.x)),
+                y: max(0, min(1, normalizedPoint.y))
+            )
+            do {
+                try device.lockForConfiguration()
+                if device.isFocusPointOfInterestSupported {
+                    device.focusPointOfInterest = pt
+                    device.focusMode = .autoFocus
+                }
+                if device.isExposurePointOfInterestSupported {
+                    device.exposurePointOfInterest = pt
+                    device.exposureMode = .continuousAutoExposure
+                }
+                device.setExposureTargetBias(0.0, completionHandler: nil)
+                device.unlockForConfiguration()
+                DispatchQueue.main.async { self.exposureBias = 0.0 }
             } catch {}
         }
     }

@@ -6,9 +6,7 @@
 
 import Foundation
 
-/// Dán sẵn Project URL và Anon Key của máy chủ Supabase miễn phí vào đây trước khi build .ipa
-/// để bạn bè tải LocketO.ipa về là đăng nhập bằng @username trên nhiều máy được ngay!
 enum SupabaseConfig {
-    static let defaultProjectURL = ""
-    static let defaultAnonKey = ""
+    static let defaultProjectURL = "https://tqdtfkbvglirymvsnexp.supabase.co"
+    static let defaultAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRxZHRma2J2Z2xpcnltdnNuZXhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MTYwNzYsImV4cCI6MjExMjA5MjA3Nn0.AB6H4vpYvQsJuT5ihmKd7wSTRBoi3Ol_qF7RTqt9Df0"
 }

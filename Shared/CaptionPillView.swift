@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V15 Centered History & Silky Smooth Scroll
+//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -54,7 +54,7 @@ struct CaptionPillView: View {
     private var pillBackground: some View {
         if style.effect == .glass {
             ZStack {
-                Rectangle().fill(.ultraThinMaterial)
+                Color.black.opacity(0.42)
                 LinearGradient(
                     colors: style.bgHexColors.map { Color(hex: $0) },
                     startPoint: .leading,

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V15 Centered History & Silky Smooth Scroll
+//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -10,7 +10,7 @@ import UIKit
 
 final class FilterEngine {
     static let shared = FilterEngine()
-    private let context = CIContext()
+    private let context = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
 
     func apply(filter: CameraFilterType, to image: UIImage) -> UIImage {
         guard filter != .original, let ciImage = CIImage(image: image) else { return image }

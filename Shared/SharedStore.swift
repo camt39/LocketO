@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V16 Butter-Smooth 120Hz History Paging
+//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -622,14 +622,47 @@ final class SharedStore {
         }
     }
 
+    func loadCachedThumbnail(fileName: String) -> UIImage? {
+        thumbCache.object(forKey: fileName as NSString)
+    }
+
     func loadThumbnail(fileName: String) -> UIImage? {
         if let cached = thumbCache.object(forKey: fileName as NSString) {
             return cached
         }
         guard let full = loadImage(fileName: fileName) else { return nil }
-        let thumb = full.resized(maxDimension: 320)
-        thumbCache.setObject(thumb, forKey: fileName as NSString)
-        return thumb
+        let thumb = full.resized(maxDimension: 280)
+        let decoded = thumb.preparingForDisplay() ?? thumb
+        thumbCache.setObject(decoded, forKey: fileName as NSString)
+        return decoded
+    }
+
+    func loadThumbnailAsync(fileName: String) async -> UIImage? {
+        if let cached = thumbCache.object(forKey: fileName as NSString) {
+            return cached
+        }
+        let fileURL = imagesFolderURL.appendingPathComponent(fileName)
+        return await Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
+            guard let data = try? Data(contentsOf: fileURL),
+                  let raw = UIImage(data: data) else { return nil }
+            let thumb = raw.resized(maxDimension: 280)
+            let decoded = thumb.preparingForDisplay() ?? thumb
+            self?.thumbCache.setObject(decoded, forKey: fileName as NSString)
+            return decoded
+        }.value
+    }
+
+    func prefetchThumbnails(fileNames: [String]) {
+        for name in fileNames where thumbCache.object(forKey: name as NSString) == nil {
+            let fileURL = imagesFolderURL.appendingPathComponent(name)
+            Task.detached(priority: .utility) { [weak self] in
+                guard let data = try? Data(contentsOf: fileURL),
+                      let raw = UIImage(data: data) else { return }
+                let thumb = raw.resized(maxDimension: 280)
+                let decoded = thumb.preparingForDisplay() ?? thumb
+                self?.thumbCache.setObject(decoded, forKey: name as NSString)
+            }
+        }
     }
 
     func videoURL(fileName: String) -> URL {

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V16 Butter-Smooth 120Hz History Paging
+//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -39,8 +39,14 @@ struct ContentView: View {
     // Capture & Video Overlay State
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var rawCapturedImage: UIImage?
+    @State private var editorPreviewBaseImage: UIImage?
     @State private var previewImage: UIImage?
     @State private var previewVideoURL: URL?
+    @State private var isPrivatePost: Bool = false
+    @State private var quickCaptionIndex: Int = 0
+    @State private var editorSheetTab: Int = 0 // 0 = Chú thích | 1 = Bộ lọc
+    @State private var showEditorPlusSheet: Bool = false
+    @State private var filterIndicatorText: String? = nil
     @State private var previewVideoDuration: Double = 0
     @State private var isVideoMuted: Bool = false
 
@@ -76,6 +82,23 @@ struct ContentView: View {
     @State private var toastMessage: String?
 
     private let reactionEmojis = ["❤️", "😂", "🔥", "😍", "🥺"]
+
+    private var quickCaptionPresets: [CaptionStyle] {
+        let ids = ["classic", "voice_caption", "gold", "time_now", "breaking_news", "st_cute_hong", "chill_hoang_hon"]
+        return ids.map { CaptionStyle.find(by: $0) }
+    }
+
+    private var shouldCameraSessionRun: Bool {
+        selectedTab == 1 && activePageID == "camera" && !isEditingCapture && !showSettingsSheet && !showFriendsAccountSheet
+    }
+
+    private func syncCameraSessionState() {
+        if shouldCameraSessionRun {
+            camera.startSession()
+        } else {
+            camera.stopSession()
+        }
+    }
 
     private var isEditingCapture: Bool {
         previewImage != nil || previewVideoURL != nil
@@ -259,12 +282,18 @@ struct ContentView: View {
             }
             reloadSettings()
             posts = SharedStore.shared.loadPosts()
+            SharedStore.shared.prefetchThumbnails(fileNames: posts.prefix(30).map { $0.imageFileName })
+            syncCameraSessionState()
             Task {
                 if cloud.isCloudReady {
                     await cloud.refreshAll()
                     posts = SharedStore.shared.loadPosts()
+                    SharedStore.shared.prefetchThumbnails(fileNames: posts.prefix(30).map { $0.imageFileName })
                 }
             }
+        }
+        .onChange(of: shouldCameraSessionRun) { _, _ in
+            syncCameraSessionState()
         }
         .onChange(of: selectedPhotoItem) { _, newItem in
             guard let newItem else { return }
@@ -318,8 +347,13 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showEditorPlusSheet) {
+            editorPlusSheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $showCaptionSheet) {
-            captionPickerSheet
+            editorPlusSheet
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -443,11 +477,6 @@ struct ContentView: View {
                         )
                         .equatable()
                         .containerRelativeFrame([.horizontal, .vertical])
-                        .scrollTransition(.interactive(timingCurve: .easeInOut), axis: .vertical) { content, phase in
-                            content
-                                .scaleEffect(phase.isIdentity ? 1.0 : 0.95)
-                                .opacity(phase.isIdentity ? 1.0 : 0.72)
-                        }
                         .id(post.id.uuidString)
                     }
                 }
@@ -732,10 +761,8 @@ struct ContentView: View {
     private var cameraBottomControls: some View {
         HStack {
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                if let latest = posts.first, let thumb = SharedStore.shared.loadThumbnail(fileName: latest.imageFileName) {
-                    Image(uiImage: thumb)
-                        .resizable()
-                        .scaledToFill()
+                if let latest = posts.first {
+                    AsyncThumbImageView(fileName: latest.imageFileName)
                         .frame(width: 44, height: 44)
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(
@@ -853,8 +880,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial.opacity(0.65))
-        .background(Color.black.opacity(0.32))
+        .background(Color.black.opacity(0.46))
         .clipShape(Capsule())
         .overlay(
             Capsule()
@@ -900,9 +926,12 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Exact same geometry as Camera & History!)
+    // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Locket-Style: Top-Right Save, Swipe Filter, Dots Caption, +✨ Sheet, Circular Recipients)
     private var captureEditorOverlay: some View {
-        ZStack {
+        let cardSide = max(260, UIScreen.main.bounds.width - 12)
+        let isVoiceMode = (selectedStyle.id == "voice_caption" || audio.isRecording || audio.recordedURL != nil)
+
+        return ZStack {
             LinearGradient(
                 colors: currentTheme.bgHexColors.map { Color(hex: $0) },
                 startPoint: .top,
@@ -911,22 +940,36 @@ struct ContentView: View {
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
+                // 1. Top Bar: "Gửi đến..." centered + Save/Download button top-right
                 HStack {
-                    Spacer()
-                    Text(previewVideoURL != nil ? "Xem lại Video" : "Gửi đến...")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Spacer()
-                }
-                .overlay(alignment: .trailing) {
                     if previewVideoURL != nil {
                         Text(String(format: "%.1fs", previewVideoDuration))
                             .font(.system(size: 13, weight: .bold, design: .monospaced))
                             .foregroundColor(.black)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 5)
                             .background(accentColor)
                             .clipShape(Capsule())
+                    } else {
+                        Color.clear.frame(width: 44, height: 44)
+                    }
+
+                    Spacer()
+
+                    Text(previewVideoURL != nil ? "Xem lại Video" : "Gửi đến...")
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+
+                    Spacer()
+
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        saveCurrentCaptureToPhotos()
+                    } label: {
+                        Image(systemName: "arrow.down.to.line")
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 44, height: 44)
                     }
                 }
                 .frame(height: 44)
@@ -935,138 +978,197 @@ struct ContentView: View {
 
                 Spacer().frame(height: 24)
 
-                GeometryReader { geo in
-                    let side = geo.size.width
-                    ZStack {
-                        if let vidURL = previewVideoURL {
-                            VideoLoopPlayerView(url: vidURL, isMuted: isVideoMuted, isPlaying: true)
-                                .frame(width: side, height: side)
-                                .clipped()
+                // 2. Square Photo/Video Frame (Swipe Left/Right on Photo = Change Filter!)
+                ZStack {
+                    if let vidURL = previewVideoURL {
+                        VideoLoopPlayerView(url: vidURL, isMuted: isVideoMuted, isPlaying: true)
+                            .frame(width: cardSide, height: cardSide)
+                            .clipped()
 
-                            VStack {
-                                HStack {
-                                    Button {
-                                        isVideoMuted.toggle()
-                                    } label: {
-                                        Image(systemName: isVideoMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                            .font(.system(size: 16, weight: .bold))
-                                            .foregroundColor(isVideoMuted ? .white : .black)
-                                            .frame(width: 40, height: 40)
-                                            .background(isVideoMuted ? Color.black.opacity(0.6) : accentColor)
-                                            .clipShape(Circle())
-                                    }
-                                    .padding(16)
-                                    Spacer()
+                        VStack {
+                            HStack {
+                                Button {
+                                    isVideoMuted.toggle()
+                                } label: {
+                                    Image(systemName: isVideoMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundColor(isVideoMuted ? .white : .black)
+                                        .frame(width: 40, height: 40)
+                                        .background(isVideoMuted ? Color.black.opacity(0.6) : accentColor)
+                                        .clipShape(Circle())
                                 }
+                                .padding(16)
                                 Spacer()
                             }
-                        } else if let image = previewImage {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: side, height: side)
-                                .clipped()
-                                .gesture(
-                                    DragGesture(minimumDistance: 30)
-                                        .onEnded { value in
-                                            if abs(value.translation.width) > abs(value.translation.height) {
-                                                cycleFilterAsync(forward: value.translation.width < 0)
-                                            }
+                            Spacer()
+                        }
+                    } else if let image = previewImage {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: cardSide, height: cardSide)
+                            .clipped()
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 24)
+                                    .onEnded { value in
+                                        if abs(value.translation.width) > abs(value.translation.height) {
+                                            cycleFilterAsync(forward: value.translation.width < 0)
                                         }
-                                )
-                        }
+                                    }
+                            )
+                    }
 
-                        if !selectedSticker.emoji.isEmpty {
-                            VStack {
-                                HStack {
-                                    Spacer()
-                                    Text(selectedSticker.emoji).font(.system(size: 46)).padding(18)
-                                }
+                    // Brief Filter Name Pill when swiping filters
+                    if let filterName = filterIndicatorText {
+                        VStack {
+                            Text(filterName)
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .background(Color.black.opacity(0.55))
+                                .clipShape(Capsule())
+                                .padding(.top, 16)
+                            Spacer()
+                        }
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                    }
+
+                    // Optional Sticker Badge
+                    if !selectedSticker.emoji.isEmpty {
+                        VStack {
+                            HStack {
                                 Spacer()
+                                Text(selectedSticker.emoji).font(.system(size: 46)).padding(18)
                             }
+                            Spacer()
                         }
+                        .allowsHitTesting(false)
+                    }
 
-                        if previewVideoURL == nil, let recURL = audio.recordedURL, !audio.isRecording {
-                            VStack {
-                                HStack {
+                    // Caption Pill at bottom of photo (Swipe Left/Right on pill = Switch Caption Style!)
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 8) {
+                            if isVoiceMode && previewVideoURL == nil {
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    audio.toggleRecording()
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: audio.isRecording ? "stop.circle.fill" : "mic.fill")
+                                            .font(.system(size: 14, weight: .bold))
+                                        if audio.isRecording {
+                                            Text(String(format: "%.0fs", audio.recordedDuration))
+                                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                        } else if audio.recordedURL == nil {
+                                            Text("Ghi âm")
+                                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                        }
+                                    }
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(audio.isRecording ? Color.red : Color.white.opacity(0.2))
+                                    .clipShape(Capsule())
+                                }
+
+                                if let recURL = audio.recordedURL, !audio.isRecording {
                                     Button {
                                         audio.play(url: recURL)
                                     } label: {
-                                        HStack(spacing: 5) {
+                                        HStack(spacing: 4) {
                                             Image(systemName: audio.isPlaying ? "speaker.wave.3.fill" : "play.fill")
+                                                .font(.system(size: 12, weight: .bold))
                                             Text(String(format: "%.0fs", max(1, audio.recordedDuration)))
+                                                .font(.system(size: 12, weight: .bold, design: .rounded))
                                         }
-                                        .font(.system(size: 12, weight: .bold, design: .rounded))
                                         .foregroundColor(.black)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 5)
                                         .background(accentColor)
                                         .clipShape(Capsule())
                                     }
-                                    .padding(16)
-                                    Spacer()
                                 }
-                                Spacer()
+                            } else if !selectedStyle.emoji.isEmpty {
+                                Text(selectedStyle.emoji).font(.system(size: 16))
                             }
-                        }
 
-                        VStack {
-                            Spacer()
-                            HStack(spacing: 6) {
-                                if audio.recordedURL != nil {
-                                    Image(systemName: "waveform")
-                                        .foregroundColor(Color(hex: selectedStyle.textHexColor))
-                                }
-                                if !selectedStyle.emoji.isEmpty {
-                                    Text(selectedStyle.emoji).font(.system(size: 16))
-                                }
-                                TextField("Thêm tin nhắn...", text: $captionText)
-                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                    .foregroundColor(Color(hex: selectedStyle.textHexColor))
-                                    .multilineTextAlignment(.center)
-                                    .submitLabel(.done)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(
-                                LinearGradient(
-                                    colors: selectedStyle.bgHexColors.map { Color(hex: $0) },
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
+                            TextField(
+                                isVoiceMode ? "Ghi chú thêm..." : "Thêm một tin nhắn",
+                                text: $captionText
                             )
-                            .clipShape(Capsule())
-                            .padding(.horizontal, 22)
-                            .padding(.bottom, 16)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundColor(Color(hex: selectedStyle.textHexColor))
+                            .multilineTextAlignment(.center)
+                            .submitLabel(.done)
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background(
+                            LinearGradient(
+                                colors: selectedStyle.bgHexColors.map { Color(hex: $0) },
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(Capsule())
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 18)
+                        .gesture(
+                            DragGesture(minimumDistance: 20)
+                                .onEnded { value in
+                                    if abs(value.translation.width) > abs(value.translation.height) {
+                                        cycleQuickCaption(forward: value.translation.width < 0)
+                                    }
+                                }
+                        )
                     }
-                    .frame(width: side, height: side)
-                    .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
                 }
-                .aspectRatio(1, contentMode: .fit)
+                .frame(width: cardSide, height: cardSide)
+                .clipShape(RoundedRectangle(cornerRadius: 48, style: .continuous))
                 .padding(.horizontal, 6)
 
-                editingQuickBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
+                // 3. Pagination Dots directly below photo (Swipe Left/Right or Tap to switch Captions!)
+                HStack(spacing: 9) {
+                    ForEach(Array(quickCaptionPresets.enumerated()), id: \.offset) { idx, _ in
+                        let isActive = (quickCaptionIndex == idx)
+                        let dist = abs(idx - quickCaptionIndex)
+                        let dotSize: CGFloat = isActive ? 7.5 : (dist >= 4 ? 4.5 : 6.5)
+                        Circle()
+                            .fill(isActive ? Color.white : Color.white.opacity(0.38))
+                            .frame(width: dotSize, height: dotSize)
+                            .onTapGesture {
+                                applyQuickCaption(at: idx)
+                            }
+                    }
+                }
+                .padding(.vertical, 14)
+                .padding(.horizontal, 28)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 16)
+                        .onEnded { value in
+                            if abs(value.translation.width) > abs(value.translation.height) {
+                                cycleQuickCaption(forward: value.translation.width < 0)
+                            }
+                        }
+                )
 
-                recipientPickerBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
+                Spacer(minLength: 4)
 
-                Spacer(minLength: 8)
-
+                // 4. Middle Action Row: [✕]   [Send Paperplane Circle]   [+✨ Captions & Filters]
                 HStack {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         resetEditorInstantly()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 28, weight: .semibold))
                             .foregroundColor(.white)
-                            .frame(width: 58, height: 58)
-                            .background(Color.black.opacity(0.3))
-                            .clipShape(Circle())
+                            .frame(width: 60, height: 60)
                     }
 
                     Spacer()
@@ -1074,30 +1176,180 @@ struct ContentView: View {
                     Button {
                         postCurrentCapture()
                     } label: {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 28, weight: .bold))
-                            .foregroundColor(.black)
-                            .frame(width: 78, height: 78)
-                            .background(accentColor)
-                            .clipShape(Circle())
+                        ZStack {
+                            Circle()
+                                .fill(Color.white.opacity(0.2))
+                                .frame(width: 82, height: 82)
+                            Image(systemName: "paperplane")
+                                .font(.system(size: 32, weight: .semibold))
+                                .foregroundColor(.white)
+                                .offset(x: -1, y: 1)
+                        }
                     }
 
                     Spacer()
 
                     Button {
-                        saveCurrentCaptureToPhotos()
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        editorSheetTab = 0
+                        showEditorPlusSheet = true
                     } label: {
-                        Image(systemName: "arrow.down.to.line")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 58, height: 58)
-                            .background(Color.black.opacity(0.3))
-                            .clipShape(Circle())
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "plus.circle")
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundColor(.white)
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white)
+                                .offset(x: 6, y: -5)
+                        }
+                        .frame(width: 60, height: 60)
                     }
                 }
-                .padding(.horizontal, 30)
-                .padding(.bottom, 26)
+                .padding(.horizontal, 36)
+
+                Spacer(minLength: 8)
+
+                // 5. Bottom Circular Recipient Row: [Riêng tư] | [Tất cả] [Bạn bè...]
+                editorCircularRecipientBar
+                    .padding(.bottom, 16)
             }
+        }
+    }
+
+    private var editorCircularRecipientBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 16) {
+                // Riêng tư (Private — only save to your own Locket/Widget)
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    isPrivatePost = true
+                    selectedRecipientIDs.removeAll()
+                } label: {
+                    VStack(spacing: 6) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.white.opacity(0.14))
+                                .frame(width: 48, height: 48)
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.9))
+                        }
+                        .overlay(
+                            Circle()
+                                .stroke(isPrivatePost ? accentColor : Color.clear, lineWidth: 2.5)
+                        )
+                        Text("Riêng tư")
+                            .font(.system(size: 12, weight: isPrivatePost ? .bold : .medium, design: .rounded))
+                            .foregroundColor(isPrivatePost ? accentColor : .white.opacity(0.75))
+                    }
+                }
+                .buttonStyle(.plain)
+
+                // Subtle vertical divider between Riêng tư and Tất cả
+                Rectangle()
+                    .fill(Color.white.opacity(0.18))
+                    .frame(width: 1, height: 28)
+                    .padding(.bottom, 18)
+
+                // Tất cả (All Friends)
+                let isAllSelected = (!isPrivatePost && selectedRecipientIDs.isEmpty)
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    isPrivatePost = false
+                    selectedRecipientIDs.removeAll()
+                } label: {
+                    VStack(spacing: 6) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.white.opacity(0.16))
+                                .frame(width: 48, height: 48)
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.white)
+                        }
+                        .overlay(
+                            Circle()
+                                .stroke(isAllSelected ? accentColor : Color.clear, lineWidth: 2.5)
+                        )
+                        Text("Tất cả")
+                            .font(.system(size: 12, weight: isAllSelected ? .bold : .medium, design: .rounded))
+                            .foregroundColor(isAllSelected ? accentColor : .white.opacity(0.75))
+                    }
+                }
+                .buttonStyle(.plain)
+
+                // Individual Friends
+                ForEach(cloud.friends) { friend in
+                    let isSelected = (!isPrivatePost && selectedRecipientIDs.contains(friend.id))
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        isPrivatePost = false
+                        if isSelected { selectedRecipientIDs.remove(friend.id) }
+                        else { selectedRecipientIDs.insert(friend.id) }
+                    } label: {
+                        VStack(spacing: 6) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color.white.opacity(0.14))
+                                    .frame(width: 48, height: 48)
+                                Text(friend.avatarEmoji)
+                                    .font(.system(size: 22))
+                            }
+                            .overlay(
+                                Circle()
+                                    .stroke(isSelected ? accentColor : Color.clear, lineWidth: 2.5)
+                            )
+                            Text(friend.displayName)
+                                .font(.system(size: 12, weight: isSelected ? .bold : .medium, design: .rounded))
+                                .foregroundColor(isSelected ? accentColor : .white.opacity(0.75))
+                                .lineLimit(1)
+                                .frame(maxWidth: 64)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func applyQuickCaption(at index: Int) {
+        let presets = quickCaptionPresets
+        guard index >= 0 && index < presets.count else { return }
+        quickCaptionIndex = index
+        let style = presets[index]
+        applyCaptionStyleSelection(style)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    private func cycleQuickCaption(forward: Bool) {
+        let count = quickCaptionPresets.count
+        guard count > 0 else { return }
+        let next = forward ? (quickCaptionIndex + 1) % count : (quickCaptionIndex - 1 + count) % count
+        applyQuickCaption(at: next)
+    }
+
+    private func applyCaptionStyleSelection(_ style: CaptionStyle) {
+        selectedStyle = style
+        if let idx = quickCaptionPresets.firstIndex(where: { $0.id == style.id }) {
+            quickCaptionIndex = idx
+        }
+        if style.id == "time_now" {
+            let fmt = DateFormatter()
+            fmt.dateFormat = "HH:mm"
+            captionText = fmt.string(from: Date())
+        } else if style.id == "locket_count" {
+            captionText = "Locket thứ \(posts.count + 1) 📸"
+        } else if style.id == "quote" {
+            captionText = CaptionStyle.quotePool.randomElement() ?? style.defaultText
+        } else if style.id == "breaking_news" {
+            captionText = CaptionStyle.breakingNewsPool.randomElement() ?? style.defaultText
+        } else if style.id == "classic" || style.id == "voice_caption" {
+            // Keep user's typed text or empty
+        } else if !style.defaultText.isEmpty {
+            captionText = style.defaultText
         }
     }
 
@@ -1341,8 +1593,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
-                    .background(.ultraThinMaterial.opacity(0.7))
-                    .background(Color.black.opacity(0.38))
+                    .background(Color.black.opacity(0.48))
                     .clipShape(Capsule())
                     .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                 }
@@ -1382,8 +1633,7 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.ultraThinMaterial.opacity(0.7))
-                .background(Color.black.opacity(0.38))
+                .background(Color.black.opacity(0.48))
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                 .padding(.horizontal, 16)
@@ -1469,8 +1719,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
-            .background(.ultraThinMaterial.opacity(0.65))
-            .background(Color.black.opacity(0.32))
+            .background(Color.black.opacity(0.46))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
 
@@ -1961,59 +2210,198 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
     }
-    private var captionPickerSheet: some View {
+    // MARK: - UNIFIED 2-TAB "+✨" SHEET (Bên Chú thích + Voice | Bên Bộ lọc)
+    private var editorPlusSheet: some View {
         NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(CaptionStyle.sections, id: \.self) { sec in
-                        let items = CaptionStyle.presets.filter { $0.section == sec }
-                        if !items.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(sec).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundColor(.white)
+            VStack(spacing: 12) {
+                Picker("Mục chỉnh sửa", selection: $editorSheetTab) {
+                    Text("💬 Chú thích & Voice").tag(0)
+                    Text("🎞️ Bộ lọc (\(CameraFilterType.allCases.count))").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.top, 6)
 
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
-                                    ForEach(items) { style in
+                if editorSheetTab == 0 {
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            // Dedicated Voice Caption card at top!
+                            if previewVideoURL == nil {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("🎙️ Caption Ghi âm (Voice)")
+                                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+
+                                    HStack(spacing: 10) {
                                         Button {
-                                            selectedStyle = style
-                                            if style.id == "time_now" {
-                                                let fmt = DateFormatter()
-                                                fmt.dateFormat = "HH:mm"
-                                                captionText = fmt.string(from: Date())
-                                            } else if style.id == "locket_count" {
-                                                captionText = "Locket thứ \(posts.count + 1) 📸"
-                                            } else if style.id == "quote" {
-                                                captionText = CaptionStyle.quotePool.randomElement() ?? style.defaultText
-                                            } else if style.id == "breaking_news" {
-                                                captionText = CaptionStyle.breakingNewsPool.randomElement() ?? style.defaultText
-                                            } else if !style.defaultText.isEmpty {
-                                                captionText = style.defaultText
+                                            selectedStyle = CaptionStyle.find(by: "voice_caption")
+                                            if let vIdx = quickCaptionPresets.firstIndex(where: { $0.id == "voice_caption" }) {
+                                                quickCaptionIndex = vIdx
                                             }
-                                            showCaptionSheet = false
+                                            audio.toggleRecording()
                                         } label: {
-                                            CaptionPillView(
-                                                text: style.defaultText.isEmpty ? style.name : style.defaultText,
-                                                style: style,
-                                                fontSize: 12
+                                            Label(
+                                                audio.isRecording ? String(format: "Dừng ghi %.0fs", audio.recordedDuration) : (audio.recordedURL != nil ? "Ghi âm lại" : "Bắt đầu ghi âm"),
+                                                systemImage: audio.isRecording ? "stop.circle.fill" : "mic.fill"
                                             )
-                                            .frame(maxWidth: .infinity)
+                                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                                            .foregroundColor(audio.isRecording ? .white : .black)
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 10)
+                                            .background(audio.isRecording ? Color.red : accentColor)
+                                            .clipShape(Capsule())
+                                        }
+
+                                        if let recURL = audio.recordedURL, !audio.isRecording {
+                                            Button {
+                                                audio.play(url: recURL)
+                                            } label: {
+                                                Label(
+                                                    audio.isPlaying ? "Đang phát" : String(format: "Nghe %.0fs", max(1, audio.recordedDuration)),
+                                                    systemImage: audio.isPlaying ? "speaker.wave.3.fill" : "play.fill"
+                                                )
+                                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                                .foregroundColor(.white)
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 10)
+                                                .background(Color.white.opacity(0.16))
+                                                .clipShape(Capsule())
+                                            }
+
+                                            Button {
+                                                audio.clearRecording()
+                                            } label: {
+                                                Image(systemName: "trash")
+                                                    .font(.system(size: 14, weight: .semibold))
+                                                    .foregroundColor(.red.opacity(0.9))
+                                                    .frame(width: 38, height: 38)
+                                                    .background(Color.white.opacity(0.12))
+                                                    .clipShape(Circle())
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.black.opacity(0.26))
+                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            }
+
+                            // Compact Sticker Strip
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("✨ Nhãn dán góc ảnh")
+                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 10) {
+                                        ForEach(StickerBadge.presets) { sticker in
+                                            Button {
+                                                selectedSticker = sticker
+                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                            } label: {
+                                                Text(sticker.emoji.isEmpty ? "✕" : sticker.emoji)
+                                                    .font(.system(size: 22))
+                                                    .frame(width: 42, height: 42)
+                                                    .background(selectedSticker.id == sticker.id ? accentColor.opacity(0.35) : Color.black.opacity(0.28))
+                                                    .clipShape(Circle())
+                                                    .overlay(
+                                                        Circle().stroke(selectedSticker.id == sticker.id ? accentColor : Color.clear, lineWidth: 2)
+                                                    )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // All CamTu Caption Sections
+                            ForEach(CaptionStyle.sections, id: \.self) { sec in
+                                let items = CaptionStyle.presets.filter { $0.section == sec }
+                                if !items.isEmpty {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        Text(sec).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundColor(.white)
+
+                                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
+                                            ForEach(items) { style in
+                                                Button {
+                                                    applyCaptionStyleSelection(style)
+                                                    if style.id == "voice_caption" && previewVideoURL == nil {
+                                                        // Keep sheet open or let user record immediately
+                                                        showEditorPlusSheet = false
+                                                    } else {
+                                                        showEditorPlusSheet = false
+                                                    }
+                                                } label: {
+                                                    CaptionPillView(
+                                                        text: style.defaultText.isEmpty ? style.name : style.defaultText,
+                                                        style: style,
+                                                        hasVoice: style.id == "voice_caption",
+                                                        fontSize: 12
+                                                    )
+                                                    .frame(maxWidth: .infinity)
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                        .padding()
+                    }
+                } else {
+                    // Tab 1: Filters Grid (19 Filters)
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 12) {
+                            Text("Mẹo: Bạn cũng có thể vuốt trái / phải trực tiếp trên ảnh để đổi bộ lọc nhanh.")
+                                .font(.system(size: 12, design: .rounded))
+                                .foregroundColor(.white.opacity(0.68))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal)
+
+                            LazyVGrid(
+                                columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
+                                spacing: 16
+                            ) {
+                                ForEach(CameraFilterType.allCases) { filter in
+                                    Button {
+                                        selectedFilter = filter
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        if let base = editorPreviewBaseImage ?? rawCapturedImage {
+                                            applyFilterAsync(filter: filter, to: base)
+                                        }
+                                    } label: {
+                                        VStack(spacing: 6) {
+                                            Circle()
+                                                .fill(LinearGradient(colors: filter.previewColors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                                .frame(width: 58, height: 58)
+                                                .overlay(Circle().stroke(selectedFilter == filter ? accentColor : Color.white.opacity(0.22), lineWidth: selectedFilter == filter ? 3 : 1))
+                                            Text(filter.rawValue)
+                                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                                .foregroundColor(selectedFilter == filter ? accentColor : .white)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal)
+                            .padding(.bottom, 20)
+                        }
                     }
                 }
-                .padding()
             }
             .background(
                 LinearGradient(colors: currentTheme.bgHexColors.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
             )
-            .navigationTitle("Chú thích CamTu")
+            .navigationTitle(editorSheetTab == 0 ? "Chú thích" : "Bộ lọc màu")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Đóng") { showCaptionSheet = false }.foregroundColor(accentColor)
+                    Button("Xong") {
+                        showEditorPlusSheet = false
+                        showCaptionSheet = false
+                    }
+                    .foregroundColor(accentColor)
+                    .fontWeight(.bold)
                 }
             }
         }
@@ -2029,13 +2417,21 @@ struct ContentView: View {
 
     private func cycleFilterAsync(forward: Bool) {
         let all = CameraFilterType.allCases
-        guard let idx = all.firstIndex(of: selectedFilter), let raw = rawCapturedImage else { return }
+        guard let idx = all.firstIndex(of: selectedFilter),
+              let base = editorPreviewBaseImage ?? rawCapturedImage else { return }
         let nextIdx = forward ? (idx + 1) % all.count : (idx - 1 + all.count) % all.count
         let nextFilter = all[nextIdx]
         selectedFilter = nextFilter
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        showToast("Màu: \(nextFilter.rawValue)")
-        applyFilterAsync(filter: nextFilter, to: raw)
+        withAnimation(.easeOut(duration: 0.15)) {
+            filterIndicatorText = nextFilter.rawValue
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            if filterIndicatorText == nextFilter.rawValue {
+                withAnimation(.easeOut(duration: 0.2)) { filterIndicatorText = nil }
+            }
+        }
+        applyFilterAsync(filter: nextFilter, to: base)
     }
 
     private func handleCapturedShot(_ image: UIImage) {
@@ -2049,6 +2445,7 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 if currentLayout == .single && currentTheme == .none && remotePTB == nil {
                     self.rawCapturedImage = image
+                    self.editorPreviewBaseImage = image.resized(maxDimension: 720)
                     self.previewImage = filtered
                     self.previewVideoURL = nil
                 } else {
@@ -2072,6 +2469,7 @@ struct ContentView: View {
                             )
                             await MainActor.run {
                                 self.rawCapturedImage = composed
+                                self.editorPreviewBaseImage = composed.resized(maxDimension: 720)
                                 self.previewImage = composed
                                 self.previewVideoURL = nil
                                 self.showToast("Đã ghép xong Photobooth! 📸")
@@ -2107,12 +2505,21 @@ struct ContentView: View {
         let stick = selectedSticker.emoji
         let filt = selectedFilter == .original ? nil : selectedFilter.rawValue
         let recipients = Array(selectedRecipientIDs)
+        let sendPrivateOnly = isPrivatePost
+        let finalFilter = selectedFilter
+        let fullRaw = rawCapturedImage
 
         resetEditorInstantly(keepTempFilesForSave: true)
 
         DispatchQueue.global(qos: .userInitiated).async {
+            let highResImg: UIImage = {
+                if let fullRaw, finalFilter != .original, vidURL == nil {
+                    return FilterEngine.shared.apply(filter: finalFilter, to: fullRaw)
+                }
+                return fullRaw ?? img
+            }()
             let added = SharedStore.shared.addPost(
-                image: img,
+                image: highResImg,
                 tempVideoURL: vidURL,
                 videoDuration: vidDur,
                 caption: cap,
@@ -2129,9 +2536,9 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 self.posts = SharedStore.shared.loadPosts()
                 if let added {
-                    self.showToast(added.isVideo ? "Đã đăng Video! 🎬" : "Đã gửi lên Widget! 💛")
-                    if self.cloud.isCloudReady {
-                        Task { await self.cloud.uploadPostToCloud(post: added, image: img) }
+                    self.showToast(sendPrivateOnly ? "Đã lưu riêng tư lên Widget 🔒" : (added.isVideo ? "Đã đăng Video! 🎬" : "Đã gửi lên Widget! 💛"))
+                    if !sendPrivateOnly && self.cloud.isCloudReady {
+                        Task { await self.cloud.uploadPostToCloud(post: added, image: highResImg) }
                     }
                 }
             }
@@ -2151,14 +2558,18 @@ struct ContentView: View {
     private func resetEditorInstantly(keepTempFilesForSave: Bool = false) {
         let oldVidURL = previewVideoURL
         rawCapturedImage = nil
+        editorPreviewBaseImage = nil
         previewImage = nil
         previewVideoURL = nil
         previewVideoDuration = 0
         captionText = ""
         selectedStyle = CaptionStyle.presets[0]
+        quickCaptionIndex = 0
         selectedSticker = StickerBadge.presets[0]
         selectedRecipientIDs.removeAll()
+        isPrivatePost = false
         showStickerBar = false
+        filterIndicatorText = nil
 
         if !keepTempFilesForSave {
             audio.clearRecording()

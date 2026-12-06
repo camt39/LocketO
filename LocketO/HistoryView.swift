@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V15 Centered History & Silky Smooth Scroll
+//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -257,21 +257,13 @@ struct HistoryView: View {
     @ViewBuilder
     private func thumbnailCell(post: LocketPost, cornerRadius: CGFloat) -> some View {
         ZStack(alignment: .topTrailing) {
-            if let img = SharedStore.shared.loadThumbnail(fileName: post.imageFileName) {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .aspectRatio(1, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .stroke(accentColor.opacity(0.85), lineWidth: 1.5)
-                    )
-            } else {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color.white.opacity(0.1))
-                    .aspectRatio(1, contentMode: .fit)
-            }
+            AsyncThumbImageView(fileName: post.imageFileName)
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(accentColor.opacity(0.85), lineWidth: 1.5)
+                )
 
             if post.voiceFileName != nil || post.isVideo {
                 Image(systemName: post.isVideo ? "play.fill" : "music.note")
@@ -304,13 +296,9 @@ struct HistoryView: View {
                 ) {
                     ForEach(posts) { post in
                         ZStack(alignment: .topTrailing) {
-                            if let img = SharedStore.shared.loadThumbnail(fileName: post.imageFileName) {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .aspectRatio(1, contentMode: .fit)
-                                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            }
+                            AsyncThumbImageView(fileName: post.imageFileName)
+                                .aspectRatio(1, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             if post.isVideo {
                                 HStack(spacing: 3) {
                                     Image(systemName: "play.fill").font(.system(size: 9))
@@ -329,6 +317,33 @@ struct HistoryView: View {
                     }
                 }
                 .padding(14)
+            }
+        }
+    }
+}
+
+struct AsyncThumbImageView: View {
+    let fileName: String
+    @State private var uiImage: UIImage?
+
+    init(fileName: String) {
+        self.fileName = fileName
+        _uiImage = State(initialValue: SharedStore.shared.loadCachedThumbnail(fileName: fileName))
+    }
+
+    var body: some View {
+        Group {
+            if let img = uiImage {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Color.white.opacity(0.1)
+            }
+        }
+        .task(id: fileName) {
+            if uiImage == nil {
+                uiImage = await SharedStore.shared.loadThumbnailAsync(fileName: fileName)
             }
         }
     }

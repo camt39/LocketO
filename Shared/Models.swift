@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V15 Centered History & Silky Smooth Scroll
+//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -683,6 +683,7 @@ struct CaptionStyle: Codable, Equatable, Identifiable {
     static let presets: [CaptionStyle] = [
         // 1. General (khớp đầy đủ bản CamTu: standard, gold, quote, breaking_news, time, locket_count, colors, link, streak)
         CaptionStyle(id: "classic", section: "🎨 General", name: "Mặc định", defaultText: "", emoji: "", bgHexColors: ["#1C1C1ECC", "#1C1C1ECC"], textHexColor: "#FFFFFF", effect: .none),
+        CaptionStyle(id: "voice_caption", section: "🎨 General", name: "Ghi âm Voice", defaultText: "", emoji: "🎙️", bgHexColors: ["#2C2C2ECC", "#1C1C1ECC"], textHexColor: "#FFFFFF", effect: .glass),
         CaptionStyle(id: "gold", section: "🎨 General", name: "Locket Gold", defaultText: "Locket Gold ✨", emoji: "👑", bgHexColors: ["#FFB800", "#FF8A00"], textHexColor: "#111111", effect: .sparkle),
         CaptionStyle(id: "quote", section: "🎨 General", name: "Trích dẫn", defaultText: "“Hồi chiều trời mưa...”", emoji: "❝", bgHexColors: ["#1F1C2C", "#605C78"], textHexColor: "#FFFFFF", effect: .none),
         CaptionStyle(id: "breaking_news", section: "🎨 General", name: "Tin nóng", defaultText: "TIN NÓNG: Đang lướt Locket O", emoji: "🚨", bgHexColors: ["#D31027", "#EA384D"], textHexColor: "#FFFFFF", effect: .sparkle),

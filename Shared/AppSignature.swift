@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
+//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -14,7 +14,7 @@ enum AppSignature {
     static let tiktokURL = "https://tiktok.com/@tictocuser039"
     static let instagramURL = "https://www.instagram.com/camtu/"
     static let githubRepo = "github.com/camt39"
-    static let editionTag = "Locket Gold • CamTu V17"
+    static let editionTag = "Locket Gold • CamTu V18"
     static let popupTag = "LOCKET GOLD ALL FEATURES"
     static let popupTitle = "Gay to rồi 🏳️‍🌈."
     static let popupSubtitle = "Nhớ follow kênh tiktok @tictocuser039 ✨"
@@ -23,6 +23,6 @@ enum AppSignature {
     static let defaultSinceDate = "09/03/2005"
     static let defaultWidgetStarryURL = "https://i.ibb.co/8DwN80bb/locket-widget-starrynight-v2.png"
     static let defaultWidgetShinURL = "https://i.ibb.co/1Yt1Dzzy/Shin-chan-1.png"
-    static let secretMessage = "Locket O V17 — CamTu Gold Edition 💛"
-    static let watermarkID = "SIG::LOCKET_O::V17::ZEROLAG::CAMTU::2026"
+    static let secretMessage = "Locket O V18 — CamTu Gold Edition 💛"
+    static let watermarkID = "SIG::LOCKET_O::V18::FLUID120::CAMTU::2026"
 }

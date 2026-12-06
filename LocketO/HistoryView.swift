@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
+//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -17,54 +17,69 @@ struct HistoryView: View {
     var onSelectPost: (UUID) -> Void
 
     @State private var showSimpleGrid: Bool = false
+    @State private var cachedPostsByDay: [Date: LocketPost] = [:]
+    @State private var cachedMonthCounts: [Date: Int] = [:]
+    @State private var cachedMonths: [Date] = []
+    @State private var cachedStreakDays: Int = 0
 
     private let calendar = Calendar.current
 
-    private func monthTitle(for date: Date) -> String {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "vi_VN")
-        fmt.dateFormat = "'tháng' M yyyy"
-        return fmt.string(from: date)
-    }
-
-    /// Always shows at least previous month (e.g. tháng 11) + current month (e.g. tháng 12), plus any older months with posts!
-    private var timelineMonths: [Date] {
+    private func rebuildCalendarCache() {
         let now = Date()
         let currentStart = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let prevMonth = calendar.date(byAdding: .month, value: -1, to: currentStart) ?? currentStart
 
+        var byDay: [Date: LocketPost] = [:]
+        var mCounts: [Date: Int] = [:]
         var monthStarts: Set<Date> = [prevMonth, currentStart]
+        var uniqueDays: Set<Date> = []
+
         for post in posts {
+            let dayStart = calendar.startOfDay(for: post.createdAt)
+            if byDay[dayStart] == nil { byDay[dayStart] = post }
+            uniqueDays.insert(dayStart)
             if let mStart = calendar.date(from: calendar.dateComponents([.year, .month], from: post.createdAt)) {
                 monthStarts.insert(mStart)
+                mCounts[mStart, default: 0] += 1
             }
         }
-        return monthStarts.sorted() // Chronological: older month on top -> current month at bottom
-    }
 
-    private var currentStreakDays: Int {
-        guard !posts.isEmpty else { return 0 }
-        let uniqueDays = Set(posts.map { calendar.startOfDay(for: $0.createdAt) }).sorted(by: >)
-        guard let newest = uniqueDays.first else { return 0 }
-        let today = calendar.startOfDay(for: Date())
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-        guard newest == today || newest == yesterday else { return 1 }
-
-        var streak = 1
-        var cursor = newest
-        for day in uniqueDays.dropFirst() {
-            if let expected = calendar.date(byAdding: .day, value: -1, to: cursor), day == expected {
-                streak += 1
-                cursor = day
+        let sortedDays = uniqueDays.sorted(by: >)
+        var streak = 0
+        if let newest = sortedDays.first {
+            let today = calendar.startOfDay(for: now)
+            let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+            if newest == today || newest == yesterday {
+                streak = 1
+                var cursor = newest
+                for day in sortedDays.dropFirst() {
+                    if let expected = calendar.date(byAdding: .day, value: -1, to: cursor), day == expected {
+                        streak += 1
+                        cursor = day
+                    } else {
+                        break
+                    }
+                }
             } else {
-                break
+                streak = 1
             }
         }
-        return streak
+
+        cachedPostsByDay = byDay
+        cachedMonthCounts = mCounts
+        cachedMonths = monthStarts.sorted()
+        cachedStreakDays = streak
     }
+
+    private func monthTitle(for date: Date) -> String {
+        date.formattedMonthYearVN()
+    }
+
+    private var timelineMonths: [Date] { cachedMonths }
+    private var currentStreakDays: Int { cachedStreakDays }
 
     private func postForDay(_ date: Date) -> LocketPost? {
-        posts.first { calendar.isDate($0.createdAt, inSameDayAs: date) }
+        cachedPostsByDay[calendar.startOfDay(for: date)]
     }
 
     private func daysInMonth(_ monthStart: Date) -> [Date?] {
@@ -160,6 +175,8 @@ struct HistoryView: View {
             .padding(.bottom, 84)
         }
         .background(Color.clear)
+        .onAppear { rebuildCalendarCache() }
+        .onChange(of: posts.count) { _, _ in rebuildCalendarCache() }
         .preferredColorScheme(.dark)
     }
 
@@ -192,7 +209,7 @@ struct HistoryView: View {
 
     @ViewBuilder
     private func monthCalendarCard(for monthStart: Date) -> some View {
-        let countInMonth = posts.filter { calendar.isDate($0.createdAt, equalTo: monthStart, toGranularity: .month) }.count
+        let countInMonth = cachedMonthCounts[monthStart] ?? 0
 
         VStack(alignment: .leading, spacing: 12) {
             HStack {

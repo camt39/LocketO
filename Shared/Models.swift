@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
+//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -889,6 +889,27 @@ enum WidgetFrameMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private enum CachedDateFormatters {
+    static let dayMonth: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "dd/MM"
+        return f
+    }()
+
+    static let hourMinute: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    static let monthYearVN: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "'tháng' M yyyy"
+        return f
+    }()
+}
+
 extension Date {
     func compactTimeAgo() -> String {
         let diff = Int(Date().timeIntervalSince(self))
@@ -899,9 +920,7 @@ extension Date {
         if hours < 24 { return "\(hours)g" }
         let days = hours / 24
         if days < 7 { return "\(days)n" }
-        let fmt = DateFormatter()
-        fmt.dateFormat = "dd/MM"
-        return fmt.string(from: self)
+        return CachedDateFormatters.dayMonth.string(from: self)
     }
 
     func shortTimeAgo() -> String {
@@ -913,23 +932,37 @@ extension Date {
         if hours < 24 { return "\(hours) giờ trước" }
         let days = hours / 24
         if days < 7 { return "\(days) ngày trước" }
-        let fmt = DateFormatter()
-        fmt.dateFormat = "dd/MM"
-        return fmt.string(from: self)
+        return CachedDateFormatters.dayMonth.string(from: self)
+    }
+
+    func formattedHourMinute() -> String {
+        CachedDateFormatters.hourMinute.string(from: self)
+    }
+
+    func formattedMonthYearVN() -> String {
+        CachedDateFormatters.monthYearVN.string(from: self)
     }
 }
 
 extension Color {
     init(hex: String) {
-        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int: UInt64 = 0
-        Scanner(string: cleaned).scanHexInt64(&int)
+        var value: UInt64 = 0
+        var digits = 0
+        for byte in hex.utf8 {
+            let nibble: UInt64
+            if byte >= 48 && byte <= 57 { nibble = UInt64(byte - 48) }
+            else if byte >= 65 && byte <= 70 { nibble = UInt64(byte - 55) }
+            else if byte >= 97 && byte <= 102 { nibble = UInt64(byte - 87) }
+            else { continue }
+            value = (value << 4) | nibble
+            digits += 1
+        }
         let r, g, b, a: UInt64
-        switch cleaned.count {
+        switch digits {
         case 6:
-            (r, g, b, a) = ((int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF, 255)
+            (r, g, b, a) = ((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF, 255)
         case 8:
-            (r, g, b, a) = ((int >> 24) & 0xFF, (int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
+            (r, g, b, a) = ((value >> 24) & 0xFF, (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF)
         default:
             (r, g, b, a) = (28, 28, 30, 220)
         }
@@ -940,5 +973,16 @@ extension Color {
             blue: Double(b) / 255.0,
             opacity: Double(a) / 255.0
         )
+    }
+}
+
+/// Crisp 120Hz tactile button feedback (pure GPU scale, zero layout pass!)
+struct CrispTapButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.93
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }

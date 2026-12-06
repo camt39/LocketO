@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
+//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -46,7 +46,6 @@ struct CaptionPillView: View {
                 Capsule()
                     .stroke(style.effect == .glass ? Color.white.opacity(0.28) : Color.clear, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.35), radius: 7, x: 0, y: 3)
         }
     }
 

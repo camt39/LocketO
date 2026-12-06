@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
+//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -92,11 +92,22 @@ struct ContentView: View {
         selectedTab == 1 && activePageID == "camera" && !isEditingCapture && !showSettingsSheet && !showFriendsAccountSheet
     }
 
+    @State private var stopCameraWorkItem: DispatchWorkItem?
+
     private func syncCameraSessionState() {
+        stopCameraWorkItem?.cancel()
+        stopCameraWorkItem = nil
         if shouldCameraSessionRun {
             camera.startSession()
         } else {
-            camera.stopSession()
+            // Keep camera warm for 1.8s so quick swipes back & forth have ZERO restart freeze
+            let work = DispatchWorkItem {
+                if !self.shouldCameraSessionRun {
+                    self.camera.stopSession()
+                }
+            }
+            stopCameraWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8, execute: work)
         }
     }
 
@@ -104,12 +115,32 @@ struct ContentView: View {
         previewImage != nil || previewVideoURL != nil
     }
 
-    /// Count ONLY unseen posts sent by friends (NOT your own captured photos!)
-    private var unseenFriendPostsCount: Int {
-        posts.filter { post in
-            !SharedStore.shared.isMyOwnPost(post) && !seenPostIDs.contains(post.id.uuidString)
-        }.count
+    @State private var cachedFilteredPosts: [LocketPost] = []
+    @State private var cachedUnseenCount: Int = 0
+    @State private var cachedFriendsByID: [String: FriendProfile] = [:]
+
+    private func rebuildFeedCaches() {
+        let fMap = Dictionary(uniqueKeysWithValues: cloud.friends.map { ($0.id, $0) })
+        cachedFriendsByID = fMap
+
+        if let filterID = selectedFriendFilterID {
+            if filterID == "__me__" {
+                cachedFilteredPosts = posts.filter { SharedStore.shared.isMyOwnPost($0) }
+            } else {
+                cachedFilteredPosts = posts.filter { $0.authorID == filterID }
+            }
+        } else {
+            cachedFilteredPosts = posts
+        }
+
+        cachedUnseenCount = posts.reduce(into: 0) { count, post in
+            if !SharedStore.shared.isMyOwnPost(post) && !seenPostIDs.contains(post.id.uuidString) {
+                count += 1
+            }
+        }
     }
+
+    private var unseenFriendPostsCount: Int { cachedUnseenCount }
 
     @State private var seenDebounceWorkItem: DispatchWorkItem?
 
@@ -132,13 +163,7 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
     }
 
-    private var filteredPosts: [LocketPost] {
-        guard let filterID = selectedFriendFilterID else { return posts }
-        if filterID == "__me__" {
-            return posts.filter { SharedStore.shared.isMyOwnPost($0) }
-        }
-        return posts.filter { $0.authorID == filterID }
-    }
+    private var filteredPosts: [LocketPost] { cachedFilteredPosts }
 
     private var currentActiveFeedPost: LocketPost? {
         guard let idStr = activePageID, idStr != "camera", idStr != "empty_feed" else { return nil }
@@ -167,7 +192,7 @@ struct ContentView: View {
                     myAvatarImage: myAvatarImage,
                     avatarFrame: avatarFrame,
                     onBackToCamera: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 1 }
+                        withAnimation(.snappy(duration: 0.22)) { selectedTab = 1 }
                     },
                     onOpenFriends: {
                         showFriendsAccountSheet = true
@@ -192,7 +217,7 @@ struct ContentView: View {
                     myAvatarImage: myAvatarImage,
                     avatarFrame: avatarFrame,
                     onBackToCamera: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 1 }
+                        withAnimation(.snappy(duration: 0.22)) { selectedTab = 1 }
                     },
                     onOpenFriendsAccount: {
                         showFriendsAccountSheet = true
@@ -282,6 +307,7 @@ struct ContentView: View {
             }
             reloadSettings()
             posts = SharedStore.shared.loadPosts()
+            rebuildFeedCaches()
             SharedStore.shared.prefetchThumbnails(fileNames: posts.prefix(30).map { $0.imageFileName })
             syncCameraSessionState()
             Task {
@@ -295,6 +321,10 @@ struct ContentView: View {
         .onChange(of: shouldCameraSessionRun) { _, _ in
             syncCameraSessionState()
         }
+        .onChange(of: posts) { _, _ in rebuildFeedCaches() }
+        .onChange(of: selectedFriendFilterID) { _, _ in rebuildFeedCaches() }
+        .onChange(of: seenPostIDs) { _, _ in rebuildFeedCaches() }
+        .onChange(of: cloud.friends) { _, _ in rebuildFeedCaches() }
         .onChange(of: selectedPhotoItem) { _, newItem in
             guard let newItem else { return }
             Task.detached(priority: .userInitiated) {
@@ -431,7 +461,7 @@ struct ContentView: View {
     // MARK: - TAB 1: VERTICAL PAGING (Zero-GeometryReader 120Hz Native Paging + Prefetch)
     private var verticalCameraAndFeedTab: some View {
         let cardSide = max(260, UIScreen.main.bounds.width - 12)
-        let friendsByID = Dictionary(uniqueKeysWithValues: cloud.friends.map { ($0.id, $0) })
+        let friendsByID = cachedFriendsByID
 
         return ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
@@ -468,7 +498,7 @@ struct ContentView: View {
                             isAudioPlaying: isAudioPlaying,
                             onToggleVideoMute: {
                                 isVideoMuted.toggle()
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                HapticEngine.shared.light()
                             },
                             onPlayVoice: { voiceName in
                                 let url = SharedStore.shared.audioURL(fileName: voiceName)
@@ -600,11 +630,7 @@ struct ContentView: View {
                     CameraPreviewView(session: camera.session)
                         .frame(width: side, height: side)
                         .contentShape(Rectangle())
-                        .onTapGesture(count: 2) {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            camera.flipCamera()
-                        }
-                        .simultaneousGesture(
+                        .gesture(
                             SpatialTapGesture()
                                 .onEnded { value in
                                     let loc = value.location
@@ -810,7 +836,7 @@ struct ContentView: View {
 
                         if ptbLayout == .single {
                             let work = DispatchWorkItem {
-                                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                                HapticEngine.shared.heavy()
                                 camera.startRecordingVideo()
                             }
                             holdVideoWorkItem = work
@@ -825,7 +851,7 @@ struct ContentView: View {
                         if camera.isRecordingVideo {
                             camera.stopRecordingVideo()
                         } else {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            HapticEngine.shared.medium()
                             camera.capturePhoto()
                         }
                     }
@@ -834,7 +860,7 @@ struct ContentView: View {
             Spacer()
 
             Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                HapticEngine.shared.light()
                 camera.flipCamera()
             } label: {
                 Image(systemName: "arrow.triangle.2.circlepath")
@@ -886,15 +912,14 @@ struct ContentView: View {
             Capsule()
                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.28), radius: 12, x: 0, y: 4)
     }
 
     @ViewBuilder
     private func dockButton(tab: Int, systemName: String, badge: Int) -> some View {
         let isActive = (selectedTab == tab)
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            HapticEngine.shared.light()
+            withAnimation(.snappy(duration: 0.22)) {
                 selectedTab = tab
                 if tab == 1 { activePageID = "camera" }
             }
@@ -924,6 +949,7 @@ struct ContentView: View {
             }
             .frame(width: 54, height: 42)
         }
+        .buttonStyle(CrispTapButtonStyle())
     }
 
     // MARK: - INSTANT CAPTURE EDITOR OVERLAY (Locket-Style: Top-Right Save, Swipe Filter, Dots Caption, +✨ Sheet, Circular Recipients)
@@ -963,7 +989,7 @@ struct ContentView: View {
                     Spacer()
 
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        HapticEngine.shared.light()
                         saveCurrentCaptureToPhotos()
                     } label: {
                         Image(systemName: "arrow.down.to.line")
@@ -1054,7 +1080,7 @@ struct ContentView: View {
                         HStack(spacing: 8) {
                             if isVoiceMode && previewVideoURL == nil {
                                 Button {
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    HapticEngine.shared.medium()
                                     audio.toggleRecording()
                                 } label: {
                                     HStack(spacing: 5) {
@@ -1162,7 +1188,7 @@ struct ContentView: View {
                 // 4. Middle Action Row: [✕]   [Send Paperplane Circle]   [+✨ Captions & Filters]
                 HStack {
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        HapticEngine.shared.light()
                         resetEditorInstantly()
                     } label: {
                         Image(systemName: "xmark")
@@ -1190,7 +1216,7 @@ struct ContentView: View {
                     Spacer()
 
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        HapticEngine.shared.light()
                         editorSheetTab = 0
                         showEditorPlusSheet = true
                     } label: {
@@ -1215,6 +1241,7 @@ struct ContentView: View {
                     .padding(.bottom, 16)
             }
         }
+        .buttonStyle(CrispTapButtonStyle())
     }
 
     private var editorCircularRecipientBar: some View {
@@ -1222,7 +1249,7 @@ struct ContentView: View {
             HStack(spacing: 16) {
                 // Riêng tư (Private — only save to your own Locket/Widget)
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    HapticEngine.shared.light()
                     isPrivatePost = true
                     selectedRecipientIDs.removeAll()
                 } label: {
@@ -1255,7 +1282,7 @@ struct ContentView: View {
                 // Tất cả (All Friends)
                 let isAllSelected = (!isPrivatePost && selectedRecipientIDs.isEmpty)
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    HapticEngine.shared.light()
                     isPrivatePost = false
                     selectedRecipientIDs.removeAll()
                 } label: {
@@ -1283,7 +1310,7 @@ struct ContentView: View {
                 ForEach(cloud.friends) { friend in
                     let isSelected = (!isPrivatePost && selectedRecipientIDs.contains(friend.id))
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        HapticEngine.shared.light()
                         isPrivatePost = false
                         if isSelected { selectedRecipientIDs.remove(friend.id) }
                         else { selectedRecipientIDs.insert(friend.id) }
@@ -1321,7 +1348,7 @@ struct ContentView: View {
         quickCaptionIndex = index
         let style = presets[index]
         applyCaptionStyleSelection(style)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        HapticEngine.shared.light()
     }
 
     private func cycleQuickCaption(forward: Bool) {
@@ -1337,9 +1364,7 @@ struct ContentView: View {
             quickCaptionIndex = idx
         }
         if style.id == "time_now" {
-            let fmt = DateFormatter()
-            fmt.dateFormat = "HH:mm"
-            captionText = fmt.string(from: Date())
+            captionText = Date().formattedHourMinute()
         } else if style.id == "locket_count" {
             captionText = "Locket thứ \(posts.count + 1) 📸"
         } else if style.id == "quote" {
@@ -1403,7 +1428,7 @@ struct ContentView: View {
             Spacer()
 
             Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                HapticEngine.shared.light()
                 withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                     showHistoryFilterMenu.toggle()
                 }
@@ -1497,14 +1522,12 @@ struct ContentView: View {
             }
         }
         .frame(maxHeight: 360)
-        .background(.ultraThinMaterial)
-        .background(Color.black.opacity(0.55))
+        .background(Color(hex: "#181A1E").opacity(0.95))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(Color.white.opacity(0.14), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
     }
 
     @ViewBuilder
@@ -1553,7 +1576,7 @@ struct ContentView: View {
             if isMine {
                 // Own post: "✨ Hoạt động" pill with mini viewer/reactor circles
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    HapticEngine.shared.light()
                     activityPostForSheet = post
                 } label: {
                     HStack(spacing: 10) {
@@ -1649,8 +1672,8 @@ struct ContentView: View {
         HStack {
             // Left: Grid 2x2 -> Memories tab
             Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                HapticEngine.shared.light()
+                withAnimation(.snappy(duration: 0.22)) {
                     selectedTab = 0
                 }
             } label: {
@@ -1667,8 +1690,8 @@ struct ContentView: View {
             // Center Locket-style glass dock: [Calendar] (Camera Shutter) [Chat]
             HStack(spacing: 16) {
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    HapticEngine.shared.light()
+                    withAnimation(.snappy(duration: 0.22)) {
                         selectedTab = 0
                     }
                 } label: {
@@ -1679,8 +1702,8 @@ struct ContentView: View {
                 }
 
                 Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                    HapticEngine.shared.medium()
+                    withAnimation(.snappy(duration: 0.22)) {
                         activePageID = "camera"
                     }
                 } label: {
@@ -1695,8 +1718,8 @@ struct ContentView: View {
                 }
 
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    HapticEngine.shared.light()
+                    withAnimation(.snappy(duration: 0.22)) {
                         selectedTab = 2
                     }
                 } label: {
@@ -1766,7 +1789,7 @@ struct ContentView: View {
     }
 
     private func reactToPost(_ post: LocketPost, emoji: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        HapticEngine.shared.light()
         SharedStore.shared.addReaction(emoji: emoji, to: post.id)
         posts = SharedStore.shared.loadPosts()
         showToast("Đã thả \(emoji)")
@@ -1779,7 +1802,7 @@ struct ContentView: View {
         let trimmed = historyReplyText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         historyReplyText = ""
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        HapticEngine.shared.medium()
         if let friendID = post.authorID, friendID != "local_me" {
             Task {
                 _ = await cloud.sendMessage(to: friendID, text: trimmed)
@@ -2094,7 +2117,7 @@ struct ContentView: View {
                                     ptbLayout = frame.layout
                                     ptbTheme = .none
                                     ptbShots.removeAll()
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    HapticEngine.shared.light()
                                     showFilterPTBSheet = false
                                     Task {
                                         isLoadingPTBFrame = true
@@ -2174,7 +2197,7 @@ struct ContentView: View {
                             ForEach(CameraFilterType.allCases) { filter in
                                 Button {
                                     selectedFilter = filter
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    HapticEngine.shared.light()
                                     if let raw = rawCapturedImage { applyFilterAsync(filter: filter, to: raw) }
                                 } label: {
                                     VStack(spacing: 6) {
@@ -2297,7 +2320,7 @@ struct ContentView: View {
                                         ForEach(StickerBadge.presets) { sticker in
                                             Button {
                                                 selectedSticker = sticker
-                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                HapticEngine.shared.light()
                                             } label: {
                                                 Text(sticker.emoji.isEmpty ? "✕" : sticker.emoji)
                                                     .font(.system(size: 22))
@@ -2364,7 +2387,7 @@ struct ContentView: View {
                                 ForEach(CameraFilterType.allCases) { filter in
                                     Button {
                                         selectedFilter = filter
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        HapticEngine.shared.light()
                                         if let base = editorPreviewBaseImage ?? rawCapturedImage {
                                             applyFilterAsync(filter: filter, to: base)
                                         }
@@ -2422,7 +2445,7 @@ struct ContentView: View {
         let nextIdx = forward ? (idx + 1) % all.count : (idx - 1 + all.count) % all.count
         let nextFilter = all[nextIdx]
         selectedFilter = nextFilter
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        HapticEngine.shared.light()
         withAnimation(.easeOut(duration: 0.15)) {
             filterIndicatorText = nextFilter.rawValue
         }
@@ -2494,7 +2517,7 @@ struct ContentView: View {
     private func postCurrentCapture() {
         guard let img = previewImage else { return }
         audio.stopRecording()
-        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        HapticEngine.shared.heavy()
 
         let vidURL = previewVideoURL
         let vidDur = previewVideoDuration

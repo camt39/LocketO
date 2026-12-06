@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
+//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -57,7 +57,7 @@ struct SettingsView: View {
                                         withAnimation(.easeInOut(duration: 0.18)) {
                                             profileBadge = badge
                                         }
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        HapticEngine.shared.light()
                                     } label: {
                                         VStack(spacing: 5) {
                                             ZStack {
@@ -101,7 +101,7 @@ struct SettingsView: View {
                                         withAnimation(.easeInOut(duration: 0.2)) {
                                             cameraTheme = theme
                                         }
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        HapticEngine.shared.light()
                                     } label: {
                                         VStack(spacing: 6) {
                                             ZStack {
@@ -202,7 +202,7 @@ struct SettingsView: View {
                                 // Option 0: Auto latest (friends or self)
                                 Button {
                                     pinnedWidgetPostID = nil
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    HapticEngine.shared.light()
                                 } label: {
                                     VStack(spacing: 4) {
                                         ZStack {
@@ -229,21 +229,13 @@ struct SettingsView: View {
                                     let isPinned = (pinnedWidgetPostID == post.id.uuidString)
                                     Button {
                                         pinnedWidgetPostID = post.id.uuidString
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        HapticEngine.shared.light()
                                     } label: {
                                         VStack(spacing: 4) {
                                             ZStack(alignment: .topTrailing) {
-                                                if let thumb = SharedStore.shared.loadThumbnail(fileName: post.imageFileName) {
-                                                    Image(uiImage: thumb)
-                                                        .resizable()
-                                                        .scaledToFill()
-                                                        .frame(width: 58, height: 58)
-                                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                                } else {
-                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                        .fill(Color.white.opacity(0.1))
-                                                        .frame(width: 58, height: 58)
-                                                }
+                                                AsyncThumbImageView(fileName: post.imageFileName)
+                                                    .frame(width: 58, height: 58)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                                                 if isPinned {
                                                     Image(systemName: "checkmark.circle.fill")
@@ -285,7 +277,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("17.0.0 • \(AppSignature.editionTag)")
+                        Text("18.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                     }
@@ -294,7 +286,7 @@ struct SettingsView: View {
                         signatureTapCount += 1
                         if signatureTapCount >= 5 {
                             signatureTapCount = 0
-                            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                            HapticEngine.shared.heavy()
                             showEasterEggAlert = true
                         }
                     }

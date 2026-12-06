@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V17 Zero-Lag Engine & Locket-Style Editor
+//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -16,6 +16,22 @@ struct MessagesView: View {
     var onOpenFriendsAccount: (() -> Void)? = nil
 
     @State private var activeChatFriend: FriendProfile? = nil
+    @State private var lastMessagesByFriend: [String: ChatMessage] = [:]
+
+    private func refreshLastMessagesCache() {
+        let friendIDs = cloud.friends.map { $0.id }
+        Task.detached(priority: .utility) {
+            var map: [String: ChatMessage] = [:]
+            for fid in friendIDs {
+                if let last = SharedStore.shared.loadMessages(with: fid).last {
+                    map[fid] = last
+                }
+            }
+            await MainActor.run {
+                lastMessagesByFriend = map
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,7 +115,7 @@ struct MessagesView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 10) {
                         ForEach(cloud.friends) { friend in
-                            let lastMsg = SharedStore.shared.loadMessages(with: friend.id).last
+                            let lastMsg = lastMessagesByFriend[friend.id]
                             Button {
                                 activeChatFriend = friend
                             } label: {
@@ -155,7 +171,9 @@ struct MessagesView: View {
             }
         }
         .background(Color.clear)
-        .sheet(item: $activeChatFriend) { friend in
+        .onAppear { refreshLastMessagesCache() }
+        .onChange(of: cloud.friends.count) { _, _ in refreshLastMessagesCache() }
+        .sheet(item: $activeChatFriend, onDismiss: { refreshLastMessagesCache() }) { friend in
             ChatDetailView(
                 cloud: cloud,
                 friend: friend,
@@ -343,7 +361,7 @@ struct ChatDetailView: View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         inputText = ""
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        HapticEngine.shared.light()
         Task {
             isSending = true
             let sent = await cloud.sendMessage(to: friend.id, text: trimmed)

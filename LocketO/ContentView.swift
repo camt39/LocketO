@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V7 Full-Theme & Account Edition
+//  Locket O — V8 CamTu Locket Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -39,10 +39,13 @@ struct ContentView: View {
     @State private var selectedFilter: CameraFilterType = .original
     @State private var baseZoomFactor: CGFloat = 1.0
 
-    // Photobooth State
+    // Photobooth State (Local + Remote GitHub PNG from camt39/LocketGold!)
     @State private var ptbLayout: PhotoboothLayout = .single
     @State private var ptbTheme: PhotoboothFrameTheme = .none
+    @State private var selectedRemotePTB: RemotePTBFrame? = nil
+    @State private var isLoadingPTBFrame: Bool = false
     @State private var ptbShots: [UIImage] = []
+    @State private var showWelcomePopup: Bool = !SharedStore.shared.hasSeenWelcomePopup
 
     // Caption & Sticker State
     @State private var captionText: String = ""
@@ -122,6 +125,16 @@ struct ContentView: View {
                     .zIndex(10)
             }
 
+            if showWelcomePopup {
+                GoldWelcomePopupView {
+                    SharedStore.shared.hasSeenWelcomePopup = true
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        showWelcomePopup = false
+                    }
+                }
+                .zIndex(15)
+            }
+
             if let toast = toastMessage {
                 VStack {
                     Text(toast)
@@ -169,7 +182,9 @@ struct ContentView: View {
         .sheet(isPresented: $showSettingsSheet, onDismiss: {
             reloadSettings()
         }) {
-            SettingsView { msg in
+            SettingsView(onShowPopup: {
+                withAnimation(.easeOut(duration: 0.2)) { showWelcomePopup = true }
+            }) { msg in
                 reloadSettings()
                 showToast(msg)
             }
@@ -344,6 +359,14 @@ struct ContentView: View {
                             .padding(.vertical, 6)
                             .background(Color.black.opacity(0.65))
                             .clipShape(Capsule())
+                        } else if let remote = selectedRemotePTB {
+                            Text(remote.name)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(accentColor)
+                                .clipShape(Capsule())
                         } else if selectedFilter != .original || ptbLayout != .single || ptbTheme != .none {
                             Text(ptbLayout != .single ? "PTB \(ptbLayout.rawValue)" : selectedFilter.rawValue)
                                 .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -1212,7 +1235,67 @@ struct ContentView: View {
 
                     Divider()
 
-                    Text("📸 Photobooth Cục Bộ").font(.headline).foregroundColor(.white)
+                    Text("📸 Photobooth CamTu (Khung PNG từ GitHub)").font(.headline).foregroundColor(.white)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            Button {
+                                selectedRemotePTB = nil
+                                ptbShots.removeAll()
+                            } label: {
+                                Text("Tắt khung PNG")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .foregroundColor(selectedRemotePTB == nil ? .black : .white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 9)
+                                    .background(selectedRemotePTB == nil ? accentColor : Color.white.opacity(0.14))
+                                    .clipShape(Capsule())
+                            }
+
+                            ForEach(RemotePTBFrame.presets) { frame in
+                                let isChosen = selectedRemotePTB?.id == frame.id
+                                Button {
+                                    selectedRemotePTB = frame
+                                    ptbLayout = frame.layout
+                                    ptbTheme = .none
+                                    ptbShots.removeAll()
+                                    Task {
+                                        isLoadingPTBFrame = true
+                                        let loaded = await SharedStore.shared.loadOrDownloadPTBFrame(frame: frame)
+                                        isLoadingPTBFrame = false
+                                        showToast(loaded != nil ? "Đã nạp khung \(frame.name) ✨" : "Không tải được khung PNG, sẽ dùng khung cục bộ")
+                                    }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(frame.name)
+                                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                                        Text(frame.layout.rawValue)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .opacity(0.85)
+                                    }
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        LinearGradient(
+                                            colors: frame.badgeColors.map { Color(hex: $0) },
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .stroke(isChosen ? accentColor : Color.clear, lineWidth: 2.5)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Divider()
+
+                    Text("🖼️ Photobooth Cục Bộ (Offline 100%)").font(.headline).foregroundColor(.white)
 
                     Picker("Số ảnh", selection: $ptbLayout) {
                         ForEach(PhotoboothLayout.allCases) { layout in Text(layout.rawValue).tag(layout) }
@@ -1220,21 +1303,27 @@ struct ContentView: View {
                     .pickerStyle(.segmented)
                     .onChange(of: ptbLayout) { _, _ in
                         ptbShots.removeAll()
-                        if ptbLayout != .single && ptbTheme == .none { ptbTheme = .classicWhite }
+                        if selectedRemotePTB?.layout != ptbLayout {
+                            selectedRemotePTB = nil
+                        }
+                        if ptbLayout != .single && ptbTheme == .none && selectedRemotePTB == nil {
+                            ptbTheme = .classicWhite
+                        }
                     }
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(PhotoboothFrameTheme.allCases) { theme in
                                 Button {
+                                    selectedRemotePTB = nil
                                     ptbTheme = theme
                                 } label: {
                                     Text(theme.rawValue)
                                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                        .foregroundColor(ptbTheme == theme ? .black : .white)
+                                        .foregroundColor((selectedRemotePTB == nil && ptbTheme == theme) ? .black : .white)
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
-                                        .background(ptbTheme == theme ? accentColor : Color.white.opacity(0.14))
+                                        .background((selectedRemotePTB == nil && ptbTheme == theme) ? accentColor : Color.white.opacity(0.14))
                                         .clipShape(Capsule())
                                 }
                             }
@@ -1280,6 +1369,10 @@ struct ContentView: View {
                                                 captionText = fmt.string(from: Date())
                                             } else if style.id == "locket_count" {
                                                 captionText = "Locket thứ \(posts.count + 1) 📸"
+                                            } else if style.id == "quote" {
+                                                captionText = CaptionStyle.quotePool.randomElement() ?? style.defaultText
+                                            } else if style.id == "breaking_news" {
+                                                captionText = CaptionStyle.breakingNewsPool.randomElement() ?? style.defaultText
                                             } else if !style.defaultText.isEmpty {
                                                 captionText = style.defaultText
                                             }
@@ -1337,11 +1430,12 @@ struct ContentView: View {
         let currentFilter = selectedFilter
         let currentLayout = ptbLayout
         let currentTheme = ptbTheme
+        let remotePTB = selectedRemotePTB
 
         DispatchQueue.global(qos: .userInitiated).async {
             let filtered = FilterEngine.shared.apply(filter: currentFilter, to: image)
             DispatchQueue.main.async {
-                if currentLayout == .single && currentTheme == .none {
+                if currentLayout == .single && currentTheme == .none && remotePTB == nil {
                     self.rawCapturedImage = image
                     self.previewImage = filtered
                     self.previewVideoURL = nil
@@ -1350,9 +1444,21 @@ struct ContentView: View {
                     if self.ptbShots.count >= currentLayout.shotCount {
                         let shotsCopy = self.ptbShots
                         self.ptbShots.removeAll()
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let composed = FilterEngine.shared.composePhotobooth(shots: shotsCopy, layout: currentLayout, theme: currentTheme)
-                            DispatchQueue.main.async {
+                        Task.detached(priority: .userInitiated) {
+                            var overlayImg: UIImage? = nil
+                            if let remotePTB {
+                                overlayImg = SharedStore.shared.loadCachedPTBFrame(id: remotePTB.id)
+                                if overlayImg == nil {
+                                    overlayImg = await SharedStore.shared.loadOrDownloadPTBFrame(frame: remotePTB)
+                                }
+                            }
+                            let composed = FilterEngine.shared.composePhotobooth(
+                                shots: shotsCopy,
+                                layout: currentLayout,
+                                theme: currentTheme,
+                                overlayPNG: overlayImg
+                            )
+                            await MainActor.run {
                                 self.rawCapturedImage = composed
                                 self.previewImage = composed
                                 self.previewVideoURL = nil

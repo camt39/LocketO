@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V7 Full-Theme & Account Edition
+//  Locket O — V8 CamTu Locket Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -8,6 +8,7 @@ import SwiftUI
 import WidgetKit
 
 struct SettingsView: View {
+    var onShowPopup: (() -> Void)? = nil
     var onSaved: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -106,6 +107,20 @@ struct SettingsView: View {
                     }
 
                     if frameMode == .customPNG {
+                        HStack(spacing: 8) {
+                            Button("🌌 Starry Night") {
+                                frameURL = AppSignature.defaultWidgetStarryURL
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(Color(hex: cameraTheme.accentHex))
+
+                            Button("🖍️ Shin-chan") {
+                                frameURL = AppSignature.defaultWidgetShinURL
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(Color(hex: cameraTheme.accentHex))
+                        }
+
                         TextField("Dán link ảnh PNG nền trong suốt...", text: $frameURL)
                             .keyboardType(.URL)
                             .autocapitalization(.none)
@@ -145,14 +160,23 @@ struct SettingsView: View {
                     HStack {
                         Text("Huy hiệu")
                         Spacer()
-                        Text("GOLD • SINCE \(goldSinceYear)")
+                        Text("GOLD • SINCE \(goldSinceYear) (\(AppSignature.defaultSinceDate))")
                             .font(.caption.bold())
                             .foregroundColor(Color(hex: cameraTheme.accentHex))
+                    }
+                    if let onShowPopup {
+                        Button("Xem lại bảng chào mừng Locket Gold 👑") {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                onShowPopup()
+                            }
+                        }
+                        .foregroundColor(Color(hex: cameraTheme.accentHex))
                     }
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("7.0.0 • \(AppSignature.editionTag)")
+                        Text("8.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                     }

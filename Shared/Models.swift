@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V7 Full-Theme & Account Edition
+//  Locket O — V8 CamTu Locket Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -12,6 +12,7 @@ enum CaptionEffect: String, Codable, CaseIterable, Identifiable {
     case snow = "Tuyết rơi ❄️"
     case sparkle = "Lấp lánh ✨"
     case hearts = "Thả tim 💕"
+    case glass = "Kính mờ 🫧"
 
     var id: String { rawValue }
 }
@@ -37,7 +38,6 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Full-app 3-stop background gradient matching the selected theme
     var bgHexColors: [String] {
         switch self {
         case .skyBlue: return ["#4D5E68", "#39474F", "#283238"]
@@ -49,7 +49,6 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Subtle translucent pill/card tint matching the theme
     var surfaceHex: String {
         switch self {
         case .skyBlue: return "#1E282E"
@@ -76,6 +75,7 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// 19 Camera Filters matching CamTu Locket Gold Camera Filter 🎞️ pack
 enum CameraFilterType: String, Codable, CaseIterable, Identifiable {
     case original = "Gốc"
     case film35mm = "Film 35mm"
@@ -86,6 +86,16 @@ enum CameraFilterType: String, Codable, CaseIterable, Identifiable {
     case trangDen = "Trắng Đen"
     case nangAm = "Nắng Ấm"
     case pastel = "Pastel Dịu"
+    case kodakGold = "Kodak Gold"
+    case hoangHon = "Hoàng Hôn"
+    case vintage90s = "Vintage 90s"
+    case bangGia = "Băng Giá"
+    case neonDem = "Neon Đêm"
+    case caPheSua = "Cà Phê Sữa"
+    case daoNgot = "Đào Ngọt"
+    case dienAnh = "Điện Ảnh"
+    case moSuong = "Mờ Sương"
+    case sacNetHD = "Sắc Nét HD"
 
     var id: String { rawValue }
 
@@ -100,6 +110,16 @@ enum CameraFilterType: String, Codable, CaseIterable, Identifiable {
         case .trangDen: return ["#111111", "#8E8E93"]
         case .nangAm: return ["#F59E0B", "#FDE68A"]
         case .pastel: return ["#DDD6FE", "#BAE6FD"]
+        case .kodakGold: return ["#FBBF24", "#B45309"]
+        case .hoangHon: return ["#F97316", "#BE185D"]
+        case .vintage90s: return ["#A37B5C", "#3E2723"]
+        case .bangGia: return ["#E0F2FE", "#38BDF8"]
+        case .neonDem: return ["#312E81", "#EC4899"]
+        case .caPheSua: return ["#D6B89A", "#78583C"]
+        case .daoNgot: return ["#FDBA74", "#FB7185"]
+        case .dienAnh: return ["#0F766E", "#D97706"]
+        case .moSuong: return ["#CBD5E1", "#64748B"]
+        case .sacNetHD: return ["#0EA5E9", "#10B981"]
         }
     }
 }
@@ -128,7 +148,9 @@ enum PhotoboothFrameTheme: String, Codable, CaseIterable, Identifiable {
     case filmBlack = "Cuộn Phim 35mm"
     case berryPastel = "Berry Pastel"
     case y2kHolo = "Y2K Holo"
-    case starryGold = "Stardust Gold"
+    case starryGold = "Đêm Đầy Sao"
+    case iosHome = "Màn Hình iOS"
+    case locketReact = "Locket Reactions"
 
     var id: String { rawValue }
 
@@ -139,27 +161,65 @@ enum PhotoboothFrameTheme: String, Codable, CaseIterable, Identifiable {
         case .filmBlack: return "#121214"
         case .berryPastel: return "#FCE7F3"
         case .y2kHolo: return "#E0E7FF"
-        case .starryGold: return "#1B2845"
+        case .starryGold: return "#141E38"
+        case .iosHome: return "#1C1C1E"
+        case .locketReact: return "#FFF5F7"
         }
     }
 
     var textHex: String {
         switch self {
-        case .none, .filmBlack, .starryGold: return "#FFFFFF"
-        case .classicWhite, .berryPastel, .y2kHolo: return "#1F2937"
+        case .none, .filmBlack, .starryGold, .iosHome: return "#FFFFFF"
+        case .classicWhite, .berryPastel, .y2kHolo, .locketReact: return "#1F2937"
         }
     }
 
     var badgeText: String {
         switch self {
         case .none: return ""
-        case .classicWhite: return "LOCKET O • MEMORIES"
+        case .classicWhite: return "LOCKET GOLD • MEMORIES"
         case .filmBlack: return "KODAK 400 • LOCKET O"
         case .berryPastel: return "🍓 BERRY DAYS • @CAMTU"
         case .y2kHolo: return "✨ Y2K STUDIO • 2026"
-        case .starryGold: return "⭐ STARDUST • LOCKET O"
+        case .starryGold: return "⭐ ĐÊM ĐẦY SAO • @CAMTU"
+        case .iosHome: return "iOS HOME • LOCKET GOLD"
+        case .locketReact: return "❤️ 😂 🔥 😍 🥺 • LOCKET"
         }
     }
+}
+
+/// Remote PNG Photobooth overlays hosted on camt39/LocketGold/main/images/ (cached locally!)
+struct RemotePTBFrame: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var layout: PhotoboothLayout
+    var imageURL: String
+    var badgeColors: [String]
+
+    static let camtuBase = "https://raw.githubusercontent.com/camt39/LocketGold/main/images/"
+
+    static let presets: [RemotePTBFrame] = [
+        // 1 ảnh
+        RemotePTBFrame(id: "pb_khung1_sao_kinh_mo", name: "Sao Trên Kính Mờ ✨", layout: .single, imageURL: camtuBase + "pb_khung1_sao_kinh_mo.png", badgeColors: ["#334155", "#94A3B8"]),
+        RemotePTBFrame(id: "cmt_lien_quan_love_lop", name: "Liên Quân: Love Hay Lớp", layout: .single, imageURL: camtuBase + "cmt_lien_quan_love_lop.png", badgeColors: ["#1D4ED8", "#93C5FD"]),
+        RemotePTBFrame(id: "pb_khung1_siri_tua_den_doan_giau", name: "Hey Siri: Tua Đoạn Giàu", layout: .single, imageURL: camtuBase + "pb_khung1_siri_tua_den_doan_giau.png", badgeColors: ["#7C3AED", "#F472B6"]),
+        RemotePTBFrame(id: "pb_khung1_siri_khoi_phuc_so_du", name: "Hey Siri: Khôi Phục Số Dư", layout: .single, imageURL: camtuBase + "pb_khung1_siri_khoi_phuc_so_du.png", badgeColors: ["#0EA5E9", "#6366F1"]),
+        RemotePTBFrame(id: "pb_khung1_nhin_lai_quang_thoi_gian", name: "Nhìn Lại Quãng Thời Gian", layout: .single, imageURL: camtuBase + "pb_khung1_nhin_lai_quang_thoi_gian.png", badgeColors: ["#78350F", "#FDE68A"]),
+        RemotePTBFrame(id: "pb_khung1_ngoc_nghech", name: "Ngốc Nghếch 🤪", layout: .single, imageURL: camtuBase + "pb_khung1_ngoc_nghech.png", badgeColors: ["#EC4899", "#FBCFE8"]),
+        RemotePTBFrame(id: "pb_khung1_ronaldo_cr7", name: "Ronaldo CR7 ⚽", layout: .single, imageURL: camtuBase + "pb_khung1_ronaldo_cr7.png", badgeColors: ["#DC2626", "#16A34A"]),
+        RemotePTBFrame(id: "pb_khung1_snoopy_may_anh", name: "Máy Ảnh Snoopy 📸", layout: .single, imageURL: camtuBase + "pb_khung1_snoopy_may_anh.png", badgeColors: ["#475569", "#E2E8F0"]),
+
+        // 2 ảnh
+        RemotePTBFrame(id: "pb_khung2_dual_camera", name: "Camera Kép 💞", layout: .twoCut, imageURL: camtuBase + "pb_khung2_dual_camera.png", badgeColors: ["#18181B", "#52525B"]),
+
+        // 4 ảnh
+        RemotePTBFrame(id: "pb_khung4_dem_day_sao", name: "Đêm Đầy Sao 🌌", layout: .fourCut, imageURL: camtuBase + "pb_khung4_dem_day_sao.png", badgeColors: ["#1E1B4B", "#6366F1"]),
+        RemotePTBFrame(id: "pb_khung4_snoopy_instagram", name: "Snoopy Instagram", layout: .fourCut, imageURL: camtuBase + "pb_khung4_snoopy_instagram.png", badgeColors: ["#F43F5E", "#FBBF24"]),
+        RemotePTBFrame(id: "pb_khung4_ngay_moi", name: "Ngày Mới Vui Vẻ ☀️", layout: .fourCut, imageURL: camtuBase + "pb_khung4_ngay_moi.png", badgeColors: ["#38BDF8", "#FDE047"]),
+        RemotePTBFrame(id: "pb_khung4_ios_home", name: "Màn Hình iOS 📱", layout: .fourCut, imageURL: camtuBase + "pb_khung4_ios_home.png", badgeColors: ["#1E293B", "#60A5FA"]),
+        RemotePTBFrame(id: "pb_khung4_locket_reactions", name: "Locket Reactions ❤️", layout: .fourCut, imageURL: camtuBase + "pb_khung4_locket_reactions.png", badgeColors: ["#F59E0B", "#FB7185"]),
+        RemotePTBFrame(id: "pb_khung4_jack97", name: "Jack97 🌟", layout: .fourCut, imageURL: camtuBase + "pb_khung4_jack97.png", badgeColors: ["#0F172A", "#EAB308"])
+    ]
 }
 
 struct CaptionStyle: Codable, Equatable, Identifiable {
@@ -174,34 +234,83 @@ struct CaptionStyle: Codable, Equatable, Identifiable {
 
     static let sections: [String] = [
         "🎨 General",
+        "🎨 Nhãn Dán ✨",
+        "🎨 Nền Chill 🌙",
         "🎨 Mùa Đông & Lễ Hội ❄️",
-        "🎨 Linh tinh cùng CamTu ✨",
-        "🎨 Trích dẫn & Tin nóng 📰"
+        "🎨 Linhtinh cùng CamTu ✨"
+    ]
+
+    static let quotePool: [String] = [
+        "“Hồi chiều trời mưa, tự nhiên nhớ một người...”",
+        "“Đừng chờ hoàn hảo mới bắt đầu, cứ chụp trước đã.”",
+        "“Bình yên đôi khi chỉ là một tấm Locket lúc tan tầm.”",
+        "“Cà phê đắng nhưng mà có người gửi ảnh thì ngọt.”",
+        "“Thời gian trôi nhanh quá, giữ lại khoảnh khắc này thôi.”",
+        "“Người bình thường ngủ sớm, người đặc biệt thức chụp Locket.”"
+    ]
+
+    static let breakingNewsPool: [String] = [
+        "TIN NÓNG: Phát hiện người đẹp đang lướt Locket O",
+        "TIN NÓNG: Chủ tài khoản đang cực kỳ rảnh rỗi",
+        "TIN NÓNG: Cảnh báo độ dễ thương vượt mức cho phép",
+        "TIN NÓNG: Hôm nay trời đẹp nhưng vẫn lười ra đường",
+        "TIN NÓNG: Cần gấp một ly trà sữa full topping"
     ]
 
     static let presets: [CaptionStyle] = [
+        // 1. General (khớp đầy đủ bản CamTu: standard, gold, quote, breaking_news, time, locket_count, colors, link, streak)
         CaptionStyle(id: "classic", section: "🎨 General", name: "Mặc định", defaultText: "", emoji: "", bgHexColors: ["#1C1C1ECC", "#1C1C1ECC"], textHexColor: "#FFFFFF", effect: .none),
-        CaptionStyle(id: "gold", section: "🎨 General", name: "Locket Gold", defaultText: "Locket O Gold ✨", emoji: "💛", bgHexColors: ["#FFB800", "#FF8A00"], textHexColor: "#111111", effect: .sparkle),
+        CaptionStyle(id: "gold", section: "🎨 General", name: "Locket Gold", defaultText: "Locket Gold ✨", emoji: "👑", bgHexColors: ["#FFB800", "#FF8A00"], textHexColor: "#111111", effect: .sparkle),
+        CaptionStyle(id: "quote", section: "🎨 General", name: "Trích dẫn", defaultText: "“Hồi chiều trời mưa...”", emoji: "❝", bgHexColors: ["#1F1C2C", "#605C78"], textHexColor: "#FFFFFF", effect: .none),
+        CaptionStyle(id: "breaking_news", section: "🎨 General", name: "Tin nóng", defaultText: "TIN NÓNG: Đang lướt Locket O", emoji: "🚨", bgHexColors: ["#D31027", "#EA384D"], textHexColor: "#FFFFFF", effect: .sparkle),
         CaptionStyle(id: "time_now", section: "🎨 General", name: "Giờ hiện tại", defaultText: "", emoji: "🕒", bgHexColors: ["#27272ACC", "#18181BCC"], textHexColor: "#FFFFFF", effect: .none),
         CaptionStyle(id: "locket_count", section: "🎨 General", name: "Đếm Locket", defaultText: "Locket hôm nay", emoji: "📸", bgHexColors: ["#1E293B", "#334155"], textHexColor: "#FFFFFF", effect: .sparkle),
+        CaptionStyle(id: "colors", section: "🎨 General", name: "Bảng màu", defaultText: "Vibe hôm nay", emoji: "🎨", bgHexColors: ["#EC4899", "#8B5CF6"], textHexColor: "#FFFFFF", effect: .sparkle),
+        CaptionStyle(id: "link", section: "🎨 General", name: "Gắn Link", defaultText: "tiktok.com/@tictocuser039", emoji: "🔗", bgHexColors: ["#0F172A", "#1E40AF"], textHexColor: "#FFFFFF", effect: .none),
+        CaptionStyle(id: "streak", section: "🎨 General", name: "Chuỗi Locket", defaultText: "Giữ chuỗi đi ba 🔥", emoji: "🔥", bgHexColors: ["#F97316", "#EF4444"], textHexColor: "#FFFFFF", effect: .sparkle),
 
+        // 2. Nhãn Dán ✨ (11 mẫu kính mờ ultra_thin từ Locket_Popup_Camtu-v7 + 3 mẫu meme)
+        CaptionStyle(id: "st_cute_hong", section: "🎨 Nhãn Dán ✨", name: "cute hong", defaultText: "cute hong", emoji: "🎀", bgHexColors: ["#FFFFFF33", "#FBCFE855"], textHexColor: "#FFFFFF", effect: .snow),
+        CaptionStyle(id: "st_oc_tom", section: "🎨 Nhãn Dán ✨", name: "óc tôm à =))", defaultText: "óc tôm à =))", emoji: "🦐", bgHexColors: ["#FFFFFF30", "#FDBA7444"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "st_map_nhu_heo", section: "🎨 Nhãn Dán ✨", name: "mập như heo", defaultText: "mập như heo", emoji: "🐷", bgHexColors: ["#5C4033CC", "#3E2723CC"], textHexColor: "#8ED0F9", effect: .glass),
+        CaptionStyle(id: "st_meo_meo", section: "🎨 Nhãn Dán ✨", name: "mèo méo", defaultText: "mèo méo", emoji: "🐱", bgHexColors: ["#FFFFFF33", "#E2E8F044"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "st_cuu_toi", section: "🎨 Nhãn Dán ✨", name: "Áaaa cứu tôi", defaultText: "Áaaa cứu tôi", emoji: "🆘", bgHexColors: ["#FFFFFF30", "#FCA5A544"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "st_tra_sua", section: "🎨 Nhãn Dán ✨", name: "mị thèm trà sữa", defaultText: "mị thèm trà sữa", emoji: "🧋", bgHexColors: ["#FFFFFF30", "#D6B89A55"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "st_ngai_chet", section: "🎨 Nhãn Dán ✨", name: "ngại chết >.<", defaultText: "ngại chết >.<", emoji: "😳", bgHexColors: ["#FFFFFF33", "#F9A8D455"], textHexColor: "#FFFFFF", effect: .snow),
+        CaptionStyle(id: "st_doiiii", section: "🎨 Nhãn Dán ✨", name: "dỗiiii", defaultText: "dỗiiii", emoji: "😤", bgHexColors: ["#FFFFFF30", "#C4B5FD44"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "st_buon_ngu", section: "🎨 Nhãn Dán ✨", name: "bố buồn ngủ rồii", defaultText: "bố buồn ngủ rồii", emoji: "😴", bgHexColors: ["#FFFFFF30", "#93C5FD44"], textHexColor: "#FFFFFF", effect: .snow),
+        CaptionStyle(id: "st_banh_bong", section: "🎨 Nhãn Dán ✨", name: "Banh bóng gì không bạn", defaultText: "Banh bóng gì không bạn", emoji: "⚽", bgHexColors: ["#166534CC", "#15803DCC"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "st_say_gay", section: "🎨 Nhãn Dán ✨", name: "Anh trai say gay", defaultText: "Anh trai say gay", emoji: "🏳️‍🌈", bgHexColors: ["#EC4899CC", "#8B5CF6CC"], textHexColor: "#FFFFFF", effect: .sparkle),
+        CaptionStyle(id: "st_hdpe", section: "🎨 Nhãn Dán ✨", name: "HDPE là ngon luôn", defaultText: "HDPE là ngon luôn", emoji: "🔥", bgHexColors: ["#F7C948", "#F2A93B"], textHexColor: "#1C1C1E", effect: .sparkle),
+        CaptionStyle(id: "st_cong_chua", section: "🎨 Nhãn Dán ✨", name: "Công chúa phòng trọ", defaultText: "Công chúa phòng trọ", emoji: "👑", bgHexColors: ["#F687B3", "#ED64A6"], textHexColor: "#FFFFFF", effect: .hearts),
+        CaptionStyle(id: "st_may_tay", section: "🎨 Nhãn Dán ✨", name: "Mày tày rồi", defaultText: "Mày tày rồi", emoji: "💀", bgHexColors: ["#8B5CF6", "#A855F7"], textHexColor: "#FFFFFF", effect: .none),
+
+        // 3. Nền Chill 🌙 (5 mẫu chuẩn từ Locket_Popup_Camtu-v7)
+        CaptionStyle(id: "chill_hoang_hon", section: "🎨 Nền Chill 🌙", name: "ngắm hoàng hôn xíu", defaultText: "ngắm hoàng hôn xíu", emoji: "🌇", bgHexColors: ["#F97316CC", "#BE185DCC"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "chill_di_bien", section: "🎨 Nền Chill 🌙", name: "tự nhiên thèm đi biển", defaultText: "tự nhiên thèm đi biển", emoji: "🌊", bgHexColors: ["#0284C7CC", "#38BDF8CC"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "chill_dem_yen", section: "🎨 Nền Chill 🌙", name: "đêm nay yên ghê", defaultText: "đêm nay yên ghê", emoji: "🌙", bgHexColors: ["#1E1B4BCC", "#312E81CC"], textHexColor: "#E0E7FF", effect: .sparkle),
+        CaptionStyle(id: "chill_nhe_nhang", section: "🎨 Nền Chill 🌙", name: "hôm nay nhẹ nhàng xíu", defaultText: "hôm nay nhẹ nhàng xíu", emoji: "🍃", bgHexColors: ["#4D7C0FCC", "#84A98CCC"], textHexColor: "#FFFFFF", effect: .glass),
+        CaptionStyle(id: "chill_hit_tho", section: "🎨 Nền Chill 🌙", name: "hít thở một cái nào", defaultText: "hít thở một cái nào", emoji: "☁️", bgHexColors: ["#64748BCC", "#94A3B8CC"], textHexColor: "#FFFFFF", effect: .glass),
+
+        // 4. Mùa Đông & Lễ Hội ❄️ (bộ 6 mẫu + lạnh thấy mẹ)
         CaptionStyle(id: "xin_chao_mua_dong", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Xin Chào Mùa Đông", defaultText: "Xin Chào Mùa Đông", emoji: "❄️", bgHexColors: ["#DCF2F6", "#89CFD9"], textHexColor: "#0B3D47", effect: .snow),
         CaptionStyle(id: "em_yeu_mua_dong", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Em Yêu Mùa Đông", defaultText: "Em Yêu Mùa Đông", emoji: "❄️", bgHexColors: ["#9D8BBF", "#D9B2D3"], textHexColor: "#221233", effect: .snow),
         CaptionStyle(id: "dong_nho_em", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Đông Nhớ Em", defaultText: "Đông Nhớ Em", emoji: "❄️", bgHexColors: ["#2A0FB3", "#5A24C2"], textHexColor: "#FFFFFF", effect: .snow),
         CaptionStyle(id: "dong_nho_anh", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Đông Nhớ Anh", defaultText: "Đông Nhớ Anh", emoji: "❄️", bgHexColors: ["#DCF2F6", "#89CFD9"], textHexColor: "#0B3D47", effect: .snow),
-        CaptionStyle(id: "lanh_ve_lo", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Lạnh Vê Lờ", defaultText: "Lạnh Vê Lờ", emoji: "🥶", bgHexColors: ["#BEDCEB", "#D9E9EF"], textHexColor: "#0B3D47", effect: .snow),
+        CaptionStyle(id: "lanh_ve_lo", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Lạnh Vê Lờ", defaultText: "Lạnh Vê Lờ", emoji: "❄️", bgHexColors: ["#DCF2F6", "#89CFD9"], textHexColor: "#0B3D47", effect: .snow),
+        CaptionStyle(id: "lanh_thay_me", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "lạnh thấy mẹ 🥶", defaultText: "lạnh thấy mẹ 🥶", emoji: "❄️", bgHexColors: ["#BEDCEB", "#D9E9EF"], textHexColor: "#0B3D47", effect: .snow),
         CaptionStyle(id: "giang_sinh", section: "🎨 Mùa Đông & Lễ Hội ❄️", name: "Giáng Sinh", defaultText: "Giáng Sinh an lành", emoji: "🎄", bgHexColors: ["#C81D25", "#E5383B"], textHexColor: "#FFFFFF", effect: .snow),
 
-        CaptionStyle(id: "cong_chua", section: "🎨 Linh tinh cùng CamTu ✨", name: "Công chúa phòng trọ", defaultText: "Công chúa phòng trọ", emoji: "👑", bgHexColors: ["#F687B3", "#ED64A6"], textHexColor: "#FFFFFF", effect: .hearts),
-        CaptionStyle(id: "hdpe", section: "🎨 Linh tinh cùng CamTu ✨", name: "HDPE là ngon luôn", defaultText: "HDPE là ngon luôn", emoji: "🔥", bgHexColors: ["#F7C948", "#F2A93B"], textHexColor: "#1C1C1E", effect: .sparkle),
-        CaptionStyle(id: "may_tay_roi", section: "🎨 Linh tinh cùng CamTu ✨", name: "Mày tày rồi", defaultText: "Mày tày rồi", emoji: "💀", bgHexColors: ["#8B5CF6", "#A855F7"], textHexColor: "#FFFFFF", effect: .none),
-        CaptionStyle(id: "bogo_sipeo", section: "🎨 Linh tinh cùng CamTu ✨", name: "보고 싶어 🥺", defaultText: "보고 싶어 🥺", emoji: "🥺", bgHexColors: ["#DCE3F2", "#89A4D8"], textHexColor: "#1A2233", effect: .hearts),
-        CaptionStyle(id: "het_tien", section: "🎨 Linh tinh cùng CamTu ✨", name: "Hết tiền rồi", defaultText: "Hết tiền rồi 😭", emoji: "💸", bgHexColors: ["#334155", "#64748B"], textHexColor: "#FFFFFF", effect: .none),
-        CaptionStyle(id: "ilove_micay", section: "🎨 Linh tinh cùng CamTu ✨", name: "I love mì cay", defaultText: "I love mì cay 🍜", emoji: "🌶️", bgHexColors: ["#DC2626", "#F97316"], textHexColor: "#FFFFFF", effect: .sparkle),
-        CaptionStyle(id: "nho_toi_chua", section: "🎨 Linh tinh cùng CamTu ✨", name: "Nhớ tôi chưa?", defaultText: "Nhớ tôi chưa?", emoji: "💌", bgHexColors: ["#EC4899", "#F43F5E"], textHexColor: "#FFFFFF", effect: .hearts),
-
-        CaptionStyle(id: "quote_1", section: "🎨 Trích dẫn & Tin nóng 📰", name: "Trích dẫn", defaultText: "“Hồi chiều trời mưa...”", emoji: "💬", bgHexColors: ["#1F1C2C", "#928DAB"], textHexColor: "#FFFFFF", effect: .none),
-        CaptionStyle(id: "breaking_news", section: "🎨 Trích dẫn & Tin nóng 📰", name: "Tin nóng", defaultText: "TIN NÓNG: Đang lướt Locket O", emoji: "🚨", bgHexColors: ["#D31027", "#EA384D"], textHexColor: "#FFFFFF", effect: .sparkle)
+        // 5. Linhtinh cùng CamTu ✨ (trọn bộ caption tự chế của CamTu)
+        CaptionStyle(id: "bogo_sipeo", section: "🎨 Linhtinh cùng CamTu ✨", name: "보고 싶어 🥺", defaultText: "보고 싶어 🥺", emoji: "", bgHexColors: ["#DCE3F2", "#89A4D8"], textHexColor: "#1A2233", effect: .hearts),
+        CaptionStyle(id: "nho_toi_chua", section: "🎨 Linhtinh cùng CamTu ✨", name: "nhớ tôi chưa?", defaultText: "nhớ tôi chưa?", emoji: "💌", bgHexColors: ["#EC4899", "#F43F5E"], textHexColor: "#FFFFFF", effect: .hearts),
+        CaptionStyle(id: "ilove_xienban", section: "🎨 Linhtinh cùng CamTu ✨", name: "I love xiên bẩn", defaultText: "I love xiên bẩn 🍢", emoji: "🍢", bgHexColors: ["#EA580C", "#F59E0B"], textHexColor: "#FFFFFF", effect: .sparkle),
+        CaptionStyle(id: "ilove_micay", section: "🎨 Linhtinh cùng CamTu ✨", name: "I love mì cay", defaultText: "I love mì cay 🍜", emoji: "🌶️", bgHexColors: ["#DC2626", "#F97316"], textHexColor: "#FFFFFF", effect: .sparkle),
+        CaptionStyle(id: "het_tien_roi", section: "🎨 Linhtinh cùng CamTu ✨", name: "hết tiền rồi", defaultText: "hết tiền rồi 😭", emoji: "💸", bgHexColors: ["#334155", "#64748B"], textHexColor: "#FFFFFF", effect: .none),
+        CaptionStyle(id: "muadong_eya", section: "🎨 Linhtinh cùng CamTu ✨", name: "mùa đông eya", defaultText: "mùa đông eya ❄️", emoji: "❄️", bgHexColors: ["#7DD3FC", "#38BDF8"], textHexColor: "#0C4A6E", effect: .snow),
+        CaptionStyle(id: "thuong_bangai", section: "🎨 Linhtinh cùng CamTu ✨", name: "thương bạn gái", defaultText: "thương bạn gái 💗", emoji: "💗", bgHexColors: ["#F472B6", "#FB7185"], textHexColor: "#FFFFFF", effect: .hearts),
+        CaptionStyle(id: "vietnam", section: "🎨 Linhtinh cùng CamTu ✨", name: "VIỆT NAM 🇻🇳", defaultText: "VIỆT NAM 🇻🇳", emoji: "⭐", bgHexColors: ["#DA251D", "#B91C1C"], textHexColor: "#FFFF00", effect: .sparkle),
+        CaptionStyle(id: "locket_cute", section: "🎨 Linhtinh cùng CamTu ✨", name: "Locket tuyên dương bạn cute", defaultText: "Locket tuyên dương bạn cute", emoji: "💛", bgHexColors: ["#FFB800", "#F59E0B"], textHexColor: "#111111", effect: .sparkle)
     ]
 
     static func find(by id: String) -> CaptionStyle {
@@ -278,9 +387,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
     var createdAt: Date
     var reactions: [String: Int]
 
-    var isVideo: Bool {
-        videoFileName != nil
-    }
+    var isVideo: Bool { videoFileName != nil }
 
     init(
         id: UUID = UUID(),

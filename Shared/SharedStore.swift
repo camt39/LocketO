@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V7 Full-Theme & Account Edition
+//  Locket O — V8 CamTu Locket Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -35,6 +35,44 @@ final class SharedStore {
     init() {
         imageCache.countLimit = 30
         thumbCache.countLimit = 120
+    }
+
+    private let popupSeenKey = "locketo_popup_seen_v8"
+
+    var hasSeenWelcomePopup: Bool {
+        get { userDefaults.bool(forKey: popupSeenKey) }
+        set { userDefaults.set(newValue, forKey: popupSeenKey) }
+    }
+
+    var ptbFramesFolderURL: URL {
+        let dir = containerURL.appendingPathComponent("LocketOPTBFrames", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    func loadOrDownloadPTBFrame(frame: RemotePTBFrame) async -> UIImage? {
+        let fileURL = ptbFramesFolderURL.appendingPathComponent("\(frame.id).png")
+        if let data = try? Data(contentsOf: fileURL), let img = UIImage(data: data) {
+            return img
+        }
+        guard let url = URL(string: frame.imageURL) else { return nil }
+        do {
+            let (data, resp) = try await URLSession.shared.data(from: url)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard code >= 200 && code < 300, let img = UIImage(data: data) else { return nil }
+            try? data.write(to: fileURL, options: .atomic)
+            return img
+        } catch {
+            return nil
+        }
+    }
+
+    func loadCachedPTBFrame(id: String) -> UIImage? {
+        let fileURL = ptbFramesFolderURL.appendingPathComponent("\(id).png")
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return UIImage(data: data)
     }
 
     var appGroupID: String {

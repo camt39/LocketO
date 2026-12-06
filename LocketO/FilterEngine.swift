@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V7 Full-Theme & Account Edition
+//  Locket O — V8 CamTu Locket Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -15,86 +15,180 @@ final class FilterEngine {
     func apply(filter: CameraFilterType, to image: UIImage) -> UIImage {
         guard filter != .original, let ciImage = CIImage(image: image) else { return image }
         var output: CIImage = ciImage
+
         switch filter {
-        case .original: return image
+        case .original:
+            return image
         case .film35mm:
-            let mono = CIFilter.photoEffectTransfer()
-            mono.inputImage = ciImage
-            if let out = mono.outputImage { output = out }
+            let f = CIFilter.photoEffectTransfer()
+            f.inputImage = ciImage
+            if let out = f.outputImage { output = out }
             let vig = CIFilter.vignette()
             vig.inputImage = output
             vig.intensity = 0.65
             vig.radius = 2.0
             if let out = vig.outputImage { output = out }
         case .blueHour:
-            let temp = CIFilter.temperatureAndTint()
-            temp.inputImage = ciImage
-            temp.neutral = CIVector(x: 4200, y: 0)
-            temp.targetNeutral = CIVector(x: 6500, y: 0)
-            if let out = temp.outputImage { output = out }
+            let t = CIFilter.temperatureAndTint()
+            t.inputImage = ciImage
+            t.neutral = CIVector(x: 4200, y: 0)
+            t.targetNeutral = CIVector(x: 6500, y: 0)
+            if let out = t.outputImage { output = out }
         case .hongSua:
-            let controls = CIFilter.colorControls()
-            controls.inputImage = ciImage
-            controls.saturation = 1.15
-            controls.brightness = 0.06
-            controls.contrast = 0.95
-            if let out = controls.outputImage { output = out }
-            let tint = CIFilter.colorMatrix()
-            tint.inputImage = output
-            tint.rVector = CIVector(x: 1.06, y: 0, z: 0, w: 0)
-            tint.gVector = CIVector(x: 0, y: 0.96, z: 0, w: 0)
-            tint.bVector = CIVector(x: 0, y: 0, z: 1.03, w: 0)
-            if let out = tint.outputImage { output = out }
+            let c = CIFilter.colorControls()
+            c.inputImage = ciImage
+            c.saturation = 1.15
+            c.brightness = 0.06
+            c.contrast = 0.95
+            if let out = c.outputImage { output = out }
+            let m = CIFilter.colorMatrix()
+            m.inputImage = output
+            m.rVector = CIVector(x: 1.07, y: 0, z: 0, w: 0)
+            m.gVector = CIVector(x: 0, y: 0.96, z: 0, w: 0)
+            m.bVector = CIVector(x: 0, y: 0, z: 1.04, w: 0)
+            if let out = m.outputImage { output = out }
         case .matcha:
-            let tint = CIFilter.colorMatrix()
-            tint.inputImage = ciImage
-            tint.rVector = CIVector(x: 0.94, y: 0, z: 0, w: 0)
-            tint.gVector = CIVector(x: 0, y: 1.06, z: 0, w: 0)
-            tint.bVector = CIVector(x: 0, y: 0, z: 0.92, w: 0)
-            if let out = tint.outputImage { output = out }
+            let m = CIFilter.colorMatrix()
+            m.inputImage = ciImage
+            m.rVector = CIVector(x: 0.94, y: 0, z: 0, w: 0)
+            m.gVector = CIVector(x: 0, y: 1.07, z: 0, w: 0)
+            m.bVector = CIVector(x: 0, y: 0, z: 0.92, w: 0)
+            if let out = m.outputImage { output = out }
         case .timY2K:
-            let tint = CIFilter.colorMatrix()
-            tint.inputImage = ciImage
-            tint.rVector = CIVector(x: 1.05, y: 0, z: 0, w: 0)
-            tint.gVector = CIVector(x: 0, y: 0.90, z: 0, w: 0)
-            tint.bVector = CIVector(x: 0, y: 0, z: 1.14, w: 0)
-            if let out = tint.outputImage { output = out }
+            let m = CIFilter.colorMatrix()
+            m.inputImage = ciImage
+            m.rVector = CIVector(x: 1.05, y: 0, z: 0, w: 0)
+            m.gVector = CIVector(x: 0, y: 0.90, z: 0, w: 0)
+            m.bVector = CIVector(x: 0, y: 0, z: 1.14, w: 0)
+            if let out = m.outputImage { output = out }
         case .trangDen:
             let noir = CIFilter.photoEffectNoir()
             noir.inputImage = ciImage
             if let out = noir.outputImage { output = out }
         case .nangAm:
-            let temp = CIFilter.temperatureAndTint()
-            temp.inputImage = ciImage
-            temp.neutral = CIVector(x: 8200, y: 0)
-            temp.targetNeutral = CIVector(x: 6500, y: 0)
-            if let out = temp.outputImage { output = out }
+            let t = CIFilter.temperatureAndTint()
+            t.inputImage = ciImage
+            t.neutral = CIVector(x: 8200, y: 0)
+            t.targetNeutral = CIVector(x: 6500, y: 0)
+            if let out = t.outputImage { output = out }
         case .pastel:
             let fade = CIFilter.photoEffectFade()
             fade.inputImage = ciImage
             if let out = fade.outputImage { output = out }
+        case .kodakGold:
+            let t = CIFilter.temperatureAndTint()
+            t.inputImage = ciImage
+            t.neutral = CIVector(x: 7600, y: 10)
+            t.targetNeutral = CIVector(x: 6500, y: 0)
+            if let out = t.outputImage { output = out }
+            let c = CIFilter.colorControls()
+            c.inputImage = output
+            c.saturation = 1.2
+            c.contrast = 1.08
+            if let out = c.outputImage { output = out }
+        case .hoangHon:
+            let m = CIFilter.colorMatrix()
+            m.inputImage = ciImage
+            m.rVector = CIVector(x: 1.12, y: 0, z: 0, w: 0)
+            m.gVector = CIVector(x: 0, y: 0.95, z: 0, w: 0)
+            m.bVector = CIVector(x: 0, y: 0, z: 0.85, w: 0)
+            if let out = m.outputImage { output = out }
+        case .vintage90s:
+            let sepia = CIFilter.sepiaTone()
+            sepia.inputImage = ciImage
+            sepia.intensity = 0.45
+            if let out = sepia.outputImage { output = out }
+            let vig = CIFilter.vignette()
+            vig.inputImage = output
+            vig.intensity = 0.8
+            if let out = vig.outputImage { output = out }
+        case .bangGia:
+            let t = CIFilter.temperatureAndTint()
+            t.inputImage = ciImage
+            t.neutral = CIVector(x: 3800, y: 0)
+            t.targetNeutral = CIVector(x: 6500, y: 0)
+            if let out = t.outputImage { output = out }
+            let c = CIFilter.colorControls()
+            c.inputImage = output
+            c.brightness = 0.05
+            if let out = c.outputImage { output = out }
+        case .neonDem:
+            let c = CIFilter.colorControls()
+            c.inputImage = ciImage
+            c.saturation = 1.35
+            c.contrast = 1.15
+            if let out = c.outputImage { output = out }
+            let m = CIFilter.colorMatrix()
+            m.inputImage = output
+            m.rVector = CIVector(x: 1.08, y: 0, z: 0, w: 0)
+            m.gVector = CIVector(x: 0, y: 0.88, z: 0, w: 0)
+            m.bVector = CIVector(x: 0, y: 0, z: 1.18, w: 0)
+            if let out = m.outputImage { output = out }
+        case .caPheSua:
+            let chrome = CIFilter.photoEffectInstant()
+            chrome.inputImage = ciImage
+            if let out = chrome.outputImage { output = out }
+        case .daoNgot:
+            let m = CIFilter.colorMatrix()
+            m.inputImage = ciImage
+            m.rVector = CIVector(x: 1.10, y: 0, z: 0, w: 0)
+            m.gVector = CIVector(x: 0, y: 1.0, z: 0, w: 0)
+            m.bVector = CIVector(x: 0, y: 0, z: 0.92, w: 0)
+            if let out = m.outputImage { output = out }
+        case .dienAnh:
+            let proc = CIFilter.photoEffectProcess()
+            proc.inputImage = ciImage
+            if let out = proc.outputImage { output = out }
+        case .moSuong:
+            let c = CIFilter.colorControls()
+            c.inputImage = ciImage
+            c.contrast = 0.85
+            c.brightness = 0.08
+            c.saturation = 0.88
+            if let out = c.outputImage { output = out }
+        case .sacNetHD:
+            let sharp = CIFilter.sharpenLuminance()
+            sharp.inputImage = ciImage
+            sharp.sharpness = 0.65
+            if let out = sharp.outputImage { output = out }
+            let c = CIFilter.colorControls()
+            c.inputImage = output
+            c.contrast = 1.08
+            c.saturation = 1.12
+            if let out = c.outputImage { output = out }
         }
+
         guard let cg = context.createCGImage(output, from: output.extent) else { return image }
         return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    func composePhotobooth(shots: [UIImage], layout: PhotoboothLayout, theme: PhotoboothFrameTheme) -> UIImage {
+    /// Composes 1/2/3/4 shots into either a local styled Photobooth OR a transparent PNG frame downloaded from camt39/LocketGold!
+    func composePhotobooth(
+        shots: [UIImage],
+        layout: PhotoboothLayout,
+        theme: PhotoboothFrameTheme,
+        overlayPNG: UIImage? = nil
+    ) -> UIImage {
         let canvasSize = CGSize(width: 1080, height: 1080)
         let renderer = UIGraphicsImageRenderer(size: canvasSize)
+
         return renderer.image { ctx in
-            UIColor(hex: theme.bgHex).setFill()
+            let bgColor = overlayPNG != nil ? UIColor.black : UIColor(hex: theme.bgHex)
+            bgColor.setFill()
             ctx.fill(CGRect(origin: .zero, size: canvasSize))
 
-            let pad: CGFloat = theme == .none ? 0 : 38
-            let bottomFooter: CGFloat = theme == .none ? 0 : 96
-            let gap: CGFloat = 18
+            let hasLocalFrame = (overlayPNG == nil && theme != .none)
+            let pad: CGFloat = overlayPNG != nil ? 28 : (hasLocalFrame ? 38 : 0)
+            let bottomFooter: CGFloat = overlayPNG != nil ? 28 : (hasLocalFrame ? 96 : 0)
+            let gap: CGFloat = overlayPNG != nil ? 16 : 18
+
             let contentW = canvasSize.width - pad * 2
             let contentH = canvasSize.height - pad - bottomFooter
 
             var rects: [CGRect] = []
             switch layout {
             case .single:
-                rects = [CGRect(x: pad, y: pad, width: contentW, height: contentH)]
+                rects = [overlayPNG != nil ? CGRect(origin: .zero, size: canvasSize) : CGRect(x: pad, y: pad, width: contentW, height: contentH)]
             case .twoCut:
                 let w = (contentW - gap) / 2
                 rects = [
@@ -125,14 +219,18 @@ final class FilterEngine {
                 let img = idx < shots.count ? shots[idx] : shots.last
                 if let img {
                     ctx.cgContext.saveGState()
-                    let path = UIBezierPath(roundedRect: rect, cornerRadius: theme == .none ? 0 : 24)
+                    let radius: CGFloat = hasLocalFrame ? 24 : 0
+                    let path = UIBezierPath(roundedRect: rect, cornerRadius: radius)
                     path.addClip()
                     drawAspectFill(image: img, in: rect)
                     ctx.cgContext.restoreGState()
                 }
             }
 
-            if theme != .none && !theme.badgeText.isEmpty {
+            if let overlayPNG {
+                // Draw transparent PNG frame from camt39/LocketGold right over the shots!
+                overlayPNG.draw(in: CGRect(origin: .zero, size: canvasSize))
+            } else if hasLocalFrame && !theme.badgeText.isEmpty {
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: UIFont.systemFont(ofSize: 28, weight: .bold),
                     .foregroundColor: UIColor(hex: theme.textHex)

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V7 Full-Theme & Account Edition
+//  Locket O — V8 CamTu Locket Gold Edition
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -39,29 +39,47 @@ struct CaptionPillView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(
+            .background(pillBackground)
+            .overlay(effectOverlay)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(style.effect == .glass ? Color.white.opacity(0.28) : Color.clear, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.35), radius: 7, x: 0, y: 3)
+        }
+    }
+
+    @ViewBuilder
+    private var pillBackground: some View {
+        if style.effect == .glass {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
                 LinearGradient(
                     colors: style.bgHexColors.map { Color(hex: $0) },
                     startPoint: .leading,
                     endPoint: .trailing
                 )
+            }
+        } else {
+            LinearGradient(
+                colors: style.bgHexColors.map { Color(hex: $0) },
+                startPoint: .leading,
+                endPoint: .trailing
             )
-            .overlay(effectOverlay)
-            .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.38), radius: 7, x: 0, y: 3)
         }
     }
 
     @ViewBuilder
     private var effectOverlay: some View {
         switch style.effect {
-        case .none:
+        case .none, .glass:
             EmptyView()
         case .snow:
             HStack {
                 Text("❄️").font(.system(size: 8)).opacity(0.75).offset(y: -4)
                 Spacer()
-                Text("❄️").font(.system(size: 7)).opacity(0.6).offset(y: 4)
+                Text("❄️").font(.system(size: 7)).opacity(0.65).offset(y: 4)
                 Spacer()
                 Text("❄️").font(.system(size: 9)).opacity(0.7).offset(y: -3)
             }

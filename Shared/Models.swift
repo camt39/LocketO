@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -106,6 +106,14 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
     case gold = "Vàng Gold"
     case cyber = "Tím Lavender"
     case ocean = "Xanh Biển"
+    case sunset = "Hoàng Hôn"
+    case aurora = "Cực Quang"
+    case cottonCandy = "Kẹo Bông"
+    case matcha = "Matcha"
+    case sakura = "Anh Đào"
+    case peach = "Đào Ngọt"
+    case midnight = "Đêm Sao"
+    case wine = "Rượu Vang"
     case mono = "Đen Tuyền"
 
     var id: String { rawValue }
@@ -117,6 +125,14 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
         case .gold: return "#FFB800"
         case .cyber: return "#C084FC"
         case .ocean: return "#38BDF8"
+        case .sunset: return "#FDBA74"
+        case .aurora: return "#5EEAD4"
+        case .cottonCandy: return "#F9A8D4"
+        case .matcha: return "#A7F3D0"
+        case .sakura: return "#FBCFE8"
+        case .peach: return "#FDA4AF"
+        case .midnight: return "#93C5FD"
+        case .wine: return "#FB7185"
         case .mono: return "#FFFFFF"
         }
     }
@@ -128,6 +144,14 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
         case .gold: return ["#52411D", "#3B2E14", "#241B0B"]
         case .cyber: return ["#483863", "#35284A", "#211930"]
         case .ocean: return ["#284F66", "#1C394A", "#122532"]
+        case .sunset: return ["#7C3A4D", "#9B4B44", "#3B1E2E"]
+        case .aurora: return ["#1B5456", "#2B3D75", "#121A36"]
+        case .cottonCandy: return ["#6A4673", "#465D82", "#282D4A"]
+        case .matcha: return ["#3D5440", "#2B3E2F", "#1A261D"]
+        case .sakura: return ["#7A445C", "#593044", "#361B29"]
+        case .peach: return ["#7A4A3A", "#593329", "#361D17"]
+        case .midnight: return ["#1C294A", "#131C36", "#0A0F1F"]
+        case .wine: return ["#5C1E33", "#3E1222", "#220912"]
         case .mono: return ["#141416", "#0A0A0C", "#000000"]
         }
     }
@@ -139,6 +163,14 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
         case .gold: return "#241C0C"
         case .cyber: return "#1F172E"
         case .ocean: return "#10222E"
+        case .sunset: return "#2E1721"
+        case .aurora: return "#102130"
+        case .cottonCandy: return "#211E36"
+        case .matcha: return "#172419"
+        case .sakura: return "#2E1723"
+        case .peach: return "#2E1A14"
+        case .midnight: return "#0F162B"
+        case .wine: return "#260B15"
         case .mono: return "#1C1C1E"
         }
     }
@@ -146,15 +178,139 @@ enum CameraTheme: String, Codable, CaseIterable, Identifiable {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = (try? container.decode(String.self)) ?? ""
+        if let exact = CameraTheme(rawValue: raw) {
+            self = exact
+            return
+        }
         switch raw {
-        case "Xanh Pastel": self = .skyBlue
-        case "Hồng Pastel": self = .pink
-        case "Vàng Gold", "Locket Gold": self = .gold
-        case "Tím Lavender", "Tím Neon": self = .cyber
-        case "Xanh Biển": self = .ocean
-        case "Đen Tuyền", "Tối Giản": self = .mono
+        case "Locket Gold": self = .gold
+        case "Tím Neon": self = .cyber
+        case "Tối Giản": self = .mono
         default: self = .skyBlue
         }
+    }
+}
+
+enum AvatarFrameStyle: String, Codable, CaseIterable, Identifiable {
+    case theme = "Mặc định"
+    case gold = "Vàng Gold"
+    case rainbow = "Cầu vồng"
+    case neonPink = "Hồng Neon"
+    case y2k = "Tím Y2K"
+    case ice = "Xanh Băng"
+    case sakura = "Hoa Đào"
+    case starlight = "Ánh Sao"
+    case cat = "Tai Mèo"
+
+    var id: String { rawValue }
+
+    var gradientHexes: [String] {
+        switch self {
+        case .theme: return []
+        case .gold: return ["#FFE066", "#FFB800", "#FF7A00"]
+        case .rainbow: return ["#FF6B6B", "#FFD93D", "#6BCB77", "#4D96FF", "#C084FC", "#FF6B6B"]
+        case .neonPink: return ["#FF9CEE", "#F43F5E", "#EC4899"]
+        case .y2k: return ["#A855F7", "#38BDF8", "#EC4899"]
+        case .ice: return ["#E0F2FE", "#38BDF8", "#0284C7"]
+        case .sakura: return ["#FCE7F3", "#F472B6", "#FB7185"]
+        case .starlight: return ["#FDE047", "#6366F1", "#C084FC"]
+        case .cat: return ["#FBCFE8", "#F9A8D4", "#F472B6"]
+        }
+    }
+
+    var cornerOrnament: String? {
+        switch self {
+        case .gold: return "👑"
+        case .sakura: return "🌸"
+        case .starlight: return "✨"
+        case .cat: return "🐱"
+        case .ice: return "❄️"
+        default: return nil
+        }
+    }
+}
+
+struct UserAvatarView: View {
+    let image: UIImage?
+    let initial: String
+    let frameStyle: AvatarFrameStyle
+    let accentColor: Color
+    var size: CGFloat = 44
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+            } else {
+                Circle()
+                    .fill(Color.black.opacity(0.35))
+                    .frame(width: size, height: size)
+                Text(initial)
+                    .font(.system(size: size * 0.41, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+            }
+        }
+        .overlay(ringOverlay)
+        .overlay(alignment: .topTrailing) {
+            if let orn = frameStyle.cornerOrnament {
+                Text(orn)
+                    .font(.system(size: max(11, size * 0.28)))
+                    .offset(x: size * 0.08, y: -size * 0.1)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var ringOverlay: some View {
+        let lineW = max(2.0, size * 0.055)
+        if frameStyle == .theme {
+            Circle().stroke(accentColor, lineWidth: lineW)
+        } else if frameStyle == .rainbow {
+            Circle()
+                .stroke(
+                    AngularGradient(
+                        colors: frameStyle.gradientHexes.map { Color(hex: $0) },
+                        center: .center
+                    ),
+                    lineWidth: lineW + 0.5
+                )
+        } else {
+            Circle()
+                .stroke(
+                    LinearGradient(
+                        colors: frameStyle.gradientHexes.map { Color(hex: $0) },
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: lineW + 0.5
+                )
+        }
+    }
+}
+
+struct ChatMessage: Codable, Identifiable, Equatable {
+    var id: UUID
+    var senderID: String
+    var receiverID: String
+    var content: String
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        senderID: String,
+        receiverID: String,
+        content: String,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.senderID = senderID
+        self.receiverID = receiverID
+        self.content = content
+        self.createdAt = createdAt
     }
 }
 

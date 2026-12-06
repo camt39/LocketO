@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -26,17 +26,24 @@ struct LocketTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<LocketWidgetEntry>) -> Void) {
         let entry = loadLatestEntry()
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
+        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date()
         completion(Timeline(entries: [entry], policy: .after(nextUpdate)))
     }
 
     private func loadLatestEntry() -> LocketWidgetEntry {
         let posts = SharedStore.shared.loadPosts()
-        let latest = posts.first
-        let img = latest.flatMap { SharedStore.shared.loadImage(fileName: $0.imageFileName) }
+        let chosenPost: LocketPost?
+        if let pinnedID = SharedStore.shared.pinnedWidgetPostID,
+           let matched = posts.first(where: { $0.id.uuidString == pinnedID }) {
+            chosenPost = matched
+        } else {
+            chosenPost = posts.first
+        }
+
+        let img = chosenPost.flatMap { SharedStore.shared.loadImage(fileName: $0.imageFileName) }
         let mode = SharedStore.shared.widgetFrameMode
-        let frameImg = mode == .customPNG ? SharedStore.shared.loadCustomFrameImage() : nil
-        return LocketWidgetEntry(date: Date(), post: latest, image: img, frameMode: mode, customFrameImage: frameImg)
+        let frameImg = (mode == .customPNG) ? SharedStore.shared.loadCustomFrameImage() : nil
+        return LocketWidgetEntry(date: Date(), post: chosenPost, image: img, frameMode: mode, customFrameImage: frameImg)
     }
 }
 
@@ -44,69 +51,82 @@ struct LocketOWidgetEntryView: View {
     var entry: LocketWidgetEntry
 
     var body: some View {
-        ZStack {
-            if let img = entry.image, let post = entry.post {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
+        GeometryReader { geo in
+            ZStack {
+                if let img = entry.image, let post = entry.post {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
 
-                if let sticker = post.stickerEmoji, !sticker.isEmpty {
-                    VStack {
-                        HStack {
+                    if let sticker = post.stickerEmoji, !sticker.isEmpty {
+                        VStack {
+                            HStack {
+                                Spacer()
+                                Text(sticker).font(.system(size: 26)).padding(10)
+                            }
                             Spacer()
-                            Text(sticker).font(.system(size: 26)).padding(10)
                         }
+                    }
+
+                    VStack {
                         Spacer()
+                        CaptionPillView(
+                            text: post.caption,
+                            style: post.captionStyle,
+                            hasVoice: post.voiceFileName != nil,
+                            voiceDuration: post.voiceDuration,
+                            fontSize: 12
+                        )
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 10)
                     }
+                } else {
+                    ZStack {
+                        LinearGradient(colors: [Color(hex: "#1C1C1E"), Color.black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        VStack(spacing: 6) {
+                            Image(systemName: "camera.circle.fill").font(.system(size: 32)).foregroundColor(Color(hex: "#FFB800"))
+                            Text(AppSignature.appName).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundColor(.white)
+                            Text("Chụp 1 ảnh để hiện ở đây").font(.system(size: 10, design: .rounded)).foregroundColor(.gray)
+                        }
+                        .padding(8)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
 
-                VStack {
-                    Spacer()
-                    CaptionPillView(
-                        text: post.caption,
-                        style: post.captionStyle,
-                        hasVoice: post.voiceFileName != nil,
-                        voiceDuration: post.voiceDuration,
-                        fontSize: 12
-                    )
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
-                }
-            } else {
-                ZStack {
-                    LinearGradient(colors: [Color(hex: "#1C1C1E"), Color.black], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    VStack(spacing: 6) {
-                        Image(systemName: "camera.circle.fill").font(.system(size: 32)).foregroundColor(Color(hex: "#FFB800"))
-                        Text(AppSignature.appName).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundColor(.white)
-                        Text("Chụp 1 ảnh để hiện ở đây").font(.system(size: 10, design: .rounded)).foregroundColor(.gray)
-                    }
-                    .padding(8)
-                }
+                frameOverlay(size: geo.size)
             }
-
-            frameOverlay
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
     }
 
     @ViewBuilder
-    private var frameOverlay: some View {
+    private func frameOverlay(size: CGSize) -> some View {
         switch entry.frameMode {
         case .none:
             EmptyView()
         case .goldGlow:
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(LinearGradient(colors: [Color(hex: "#FFE066"), Color(hex: "#FFB800"), Color(hex: "#FF7A00")], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 6)
+            ContainerRelativeShape()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color(hex: "#FFE066"), Color(hex: "#FFB800"), Color(hex: "#FF7A00")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 7
+                )
         case .polaroid:
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white, lineWidth: 8)
+            ContainerRelativeShape()
+                .strokeBorder(Color.white, lineWidth: 8)
         case .customPNG:
             if let frameImg = entry.customFrameImage {
                 Image(uiImage: frameImg)
                     .resizable()
                     .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
                     .allowsHitTesting(false)
             }
         }
@@ -122,7 +142,7 @@ struct LocketOWidget: Widget {
                 .containerBackground(for: .widget) { Color.black }
         }
         .configurationDisplayName("Locket O")
-        .description("Hiển thị ảnh mới nhất từ bạn bè kèm caption, ghi âm, nhãn dán và khung viền.")
+        .description("Hiển thị ảnh bạn bè hoặc ảnh của riêng bạn kèm chú thích và khung viền.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

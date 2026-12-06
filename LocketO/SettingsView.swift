@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -16,6 +16,8 @@ struct SettingsView: View {
     @State private var cameraTheme: CameraTheme = SharedStore.shared.cameraTheme
     @State private var frameMode: WidgetFrameMode = SharedStore.shared.widgetFrameMode
     @State private var frameURL: String = SharedStore.shared.customWidgetFrameURLString
+    @State private var pinnedWidgetPostID: String? = SharedStore.shared.pinnedWidgetPostID
+    @State private var myOwnPosts: [LocketPost] = SharedStore.shared.loadPosts().filter { SharedStore.shared.isMyOwnPost($0) }
     @State private var isDownloadingFrame = false
     @State private var statusText: String?
 
@@ -25,12 +27,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Hồ sơ & Giao diện toàn ứng dụng") {
+                Section("Hồ sơ & Giao diện") {
                     TextField("Tên hiển thị", text: $displayName)
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("Huy hiệu hiển thị sau tên")
+                            Text("Huy hiệu")
                                 .font(.subheadline)
                             Spacer()
                             HStack(spacing: 4) {
@@ -90,7 +92,7 @@ struct SettingsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Chủ đề màu toàn ứng dụng")
+                        Text("Chủ đề")
                             .font(.subheadline)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
@@ -99,6 +101,7 @@ struct SettingsView: View {
                                         withAnimation(.easeInOut(duration: 0.2)) {
                                             cameraTheme = theme
                                         }
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     } label: {
                                         VStack(spacing: 6) {
                                             ZStack {
@@ -122,7 +125,9 @@ struct SettingsView: View {
                                             Text(theme.rawValue)
                                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                                 .foregroundColor(cameraTheme == theme ? Color(hex: theme.accentHex) : .white)
+                                                .lineLimit(1)
                                         }
+                                        .frame(width: 66)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -133,7 +138,7 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
 
-                Section("Khung viền Widget màn hình chính") {
+                Section("Khung viền Widget") {
                     Picker("Kiểu viền", selection: $frameMode) {
                         ForEach(WidgetFrameMode.allCases) { mode in
                             Text(mode.rawValue).tag(mode)
@@ -180,10 +185,96 @@ struct SettingsView: View {
                     if let statusText {
                         Text(statusText).font(.footnote).foregroundColor(.white.opacity(0.75))
                     }
+
+                    // Chọn ảnh của chính mình hiển thị lên Widget (hoặc tự động theo ảnh mới nhất)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Ảnh hiển thị trên Widget")
+                                .font(.subheadline)
+                            Spacer()
+                            Text(pinnedWidgetPostID == nil ? "Tự động (Mới nhất)" : "Ảnh đã chọn")
+                                .font(.caption.bold())
+                                .foregroundColor(Color(hex: cameraTheme.accentHex))
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                // Option 0: Auto latest (friends or self)
+                                Button {
+                                    pinnedWidgetPostID = nil
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .fill(Color.black.opacity(0.35))
+                                                .frame(width: 58, height: 58)
+                                            Image(systemName: "sparkles")
+                                                .font(.system(size: 20, weight: .bold))
+                                                .foregroundColor(pinnedWidgetPostID == nil ? Color(hex: cameraTheme.accentHex) : .white.opacity(0.7))
+                                        }
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .stroke(pinnedWidgetPostID == nil ? Color(hex: cameraTheme.accentHex) : Color.white.opacity(0.2), lineWidth: pinnedWidgetPostID == nil ? 2.5 : 1)
+                                        )
+                                        Text("Mới nhất")
+                                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                            .foregroundColor(pinnedWidgetPostID == nil ? Color(hex: cameraTheme.accentHex) : .white.opacity(0.8))
+                                    }
+                                }
+                                .buttonStyle(.plain)
+
+                                // User's own captured photos
+                                ForEach(myOwnPosts.prefix(30)) { post in
+                                    let isPinned = (pinnedWidgetPostID == post.id.uuidString)
+                                    Button {
+                                        pinnedWidgetPostID = post.id.uuidString
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            ZStack(alignment: .topTrailing) {
+                                                if let thumb = SharedStore.shared.loadThumbnail(fileName: post.imageFileName) {
+                                                    Image(uiImage: thumb)
+                                                        .resizable()
+                                                        .scaledToFill()
+                                                        .frame(width: 58, height: 58)
+                                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                                } else {
+                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                        .fill(Color.white.opacity(0.1))
+                                                        .frame(width: 58, height: 58)
+                                                }
+
+                                                if isPinned {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.system(size: 16))
+                                                        .foregroundColor(Color(hex: cameraTheme.accentHex))
+                                                        .background(Color.black.clipShape(Circle()))
+                                                        .offset(x: 4, y: -4)
+                                                }
+                                            }
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                    .stroke(isPinned ? Color(hex: cameraTheme.accentHex) : Color.white.opacity(0.18), lineWidth: isPinned ? 2.5 : 1)
+                                            )
+
+                                            Text(post.createdAt.shortTimeAgo())
+                                                .font(.system(size: 9, weight: .medium, design: .rounded))
+                                                .foregroundColor(isPinned ? Color(hex: cameraTheme.accentHex) : .white.opacity(0.7))
+                                                .lineLimit(1)
+                                                .frame(width: 58)
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
                 }
                 .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
 
-                Section("Về Locket O") {
+                Section("Thông tin") {
                     HStack {
                         Text("Tác giả")
                         Spacer()
@@ -194,7 +285,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("12.0.0 • \(AppSignature.editionTag)")
+                        Text("13.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                     }
@@ -228,6 +319,7 @@ struct SettingsView: View {
                         SharedStore.shared.profileBadge = profileBadge
                         SharedStore.shared.cameraTheme = cameraTheme
                         SharedStore.shared.widgetFrameMode = frameMode
+                        SharedStore.shared.pinnedWidgetPostID = pinnedWidgetPostID
                         WidgetCenter.shared.reloadAllTimelines()
                         onSaved("Đã lưu cài đặt ✨")
                         dismiss()

@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -444,5 +444,65 @@ final class CloudSyncManager: ObservableObject {
         guard let body = try? JSONSerialization.data(withJSONObject: payload),
               let req = makeRequest(path: "/rest/v1/posts?id=eq.\(postID.uuidString)", method: "PATCH", body: body) else { return }
         _ = try? await URLSession.shared.data(for: req)
+    }
+
+    // MARK: - 1-on-1 Friend Chat Messages (Local + Supabase Sync)
+    func fetchMessages(with friendID: String) async -> [ChatMessage] {
+        var local = SharedStore.shared.loadMessages(with: friendID)
+        guard isCloudReady, let myID = SharedStore.shared.authUserID else {
+            return local
+        }
+        let path = "/rest/v1/messages?or=(and(sender_id.eq.\(myID),receiver_id.eq.\(friendID)),and(sender_id.eq.\(friendID),receiver_id.eq.\(myID)))&order=created_at.asc&limit=100"
+        guard let req = makeRequest(path: path) else { return local }
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard code >= 200 && code < 300,
+                  let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return local
+            }
+            let iso = ISO8601DateFormatter()
+            iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var merged: [UUID: ChatMessage] = [:]
+            for m in local { merged[m.id] = m }
+
+            for r in rows {
+                guard let idStr = r["id"] as? String,
+                      let uuid = UUID(uuidString: idStr),
+                      let sender = r["sender_id"] as? String,
+                      let receiver = r["receiver_id"] as? String,
+                      let text = r["content"] as? String else { continue }
+                let created = (r["created_at"] as? String).flatMap { iso.date(from: $0) } ?? Date()
+                merged[uuid] = ChatMessage(id: uuid, senderID: sender, receiverID: receiver, content: text, createdAt: created)
+            }
+            local = merged.values.sorted { $0.createdAt < $1.createdAt }
+            SharedStore.shared.saveMessages(local, with: friendID)
+        } catch {}
+        return local
+    }
+
+    func sendMessage(to friendID: String, text: String) async -> ChatMessage {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let myID = SharedStore.shared.authUserID ?? "local_me"
+        let msg = ChatMessage(senderID: myID, receiverID: friendID, content: trimmed, createdAt: Date())
+
+        var list = SharedStore.shared.loadMessages(with: friendID)
+        list.append(msg)
+        SharedStore.shared.saveMessages(list, with: friendID)
+
+        if isCloudReady, let uid = SharedStore.shared.authUserID {
+            let payload: [String: Any] = [
+                "id": msg.id.uuidString,
+                "sender_id": uid,
+                "receiver_id": friendID,
+                "content": trimmed
+            ]
+            if let body = try? JSONSerialization.data(withJSONObject: payload),
+               let req = makeRequest(path: "/rest/v1/messages", method: "POST", body: body) {
+                _ = try? await URLSession.shared.data(for: req)
+            }
+        }
+        return msg
     }
 }

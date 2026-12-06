@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V11 Pro Layout, Multi-Month Calendar & Seamless Theme
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -251,6 +251,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
         AudioServicesDisposeSystemSoundID(1108)
     }
+
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         guard error == nil, let data = photo.fileDataRepresentation(), var image = UIImage(data: data) else { return }
         image = image.fixedOrientation().croppedToSquare()

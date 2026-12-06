@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -10,6 +10,8 @@ struct HistoryView: View {
     @Binding var posts: [LocketPost]
     var theme: CameraTheme
     var accentColor: Color
+    var myAvatarImage: UIImage? = nil
+    var avatarFrame: AvatarFrameStyle = .theme
     var onBackToCamera: (() -> Void)? = nil
     var onOpenFriends: (() -> Void)? = nil
     var onSelectPost: (UUID) -> Void
@@ -106,15 +108,13 @@ struct HistoryView: View {
                 Button {
                     onOpenFriends?()
                 } label: {
-                    ZStack {
-                        Circle()
-                            .fill(Color.black.opacity(0.35))
-                            .frame(width: 42, height: 42)
-                        Text(String(SharedStore.shared.displayName.prefix(1)).uppercased())
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                    }
-                    .overlay(Circle().stroke(accentColor, lineWidth: 2))
+                    UserAvatarView(
+                        image: myAvatarImage,
+                        initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
+                        frameStyle: avatarFrame,
+                        accentColor: accentColor,
+                        size: 42
+                    )
                 }
             }
             .padding(.horizontal, 16)

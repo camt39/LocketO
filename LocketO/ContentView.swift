@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var currentTheme: CameraTheme = SharedStore.shared.cameraTheme
     @State private var accentColor: Color = Color(hex: SharedStore.shared.cameraTheme.accentHex)
     @State private var currentProfileBadge: ProfileBadge = SharedStore.shared.profileBadge
+    @State private var myAvatarImage: UIImage? = SharedStore.shared.loadMyAvatar()
+    @State private var avatarFrame: AvatarFrameStyle = SharedStore.shared.avatarFrameStyle
 
     // Unified Shutter State
     @State private var isShutterPressed: Bool = false
@@ -60,6 +62,7 @@ struct ContentView: View {
 
     // Sheets
     @State private var showSettingsSheet = false
+    @State private var showFriendsAccountSheet = false
     @State private var showFilterPTBSheet = false
     @State private var sheetMainTab: Int = 0 // 0 = Khung PTB | 1 = Bộ lọc màu
     @State private var ptbSheetLayoutTab: PhotoboothLayout = .fourCut
@@ -106,11 +109,13 @@ struct ContentView: View {
                     posts: $posts,
                     theme: currentTheme,
                     accentColor: accentColor,
+                    myAvatarImage: myAvatarImage,
+                    avatarFrame: avatarFrame,
                     onBackToCamera: {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 1 }
                     },
                     onOpenFriends: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 2 }
+                        showFriendsAccountSheet = true
                     },
                     onSelectPost: { postID in
                         markPostSeen(postID)
@@ -125,19 +130,17 @@ struct ContentView: View {
                 verticalCameraAndFeedTab
                     .tag(1)
 
-                FriendsView(
+                MessagesView(
                     cloud: cloud,
                     theme: currentTheme,
                     accentColor: accentColor,
+                    myAvatarImage: myAvatarImage,
+                    avatarFrame: avatarFrame,
                     onBackToCamera: {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selectedTab = 1 }
                     },
-                    onOpenSettings: {
-                        showSettingsSheet = true
-                    },
-                    onToast: { msg in
-                        showToast(msg)
-                        posts = SharedStore.shared.loadPosts()
+                    onOpenFriendsAccount: {
+                        showFriendsAccountSheet = true
                     }
                 )
                 .tag(2)
@@ -213,6 +216,32 @@ struct ContentView: View {
                 showToast(msg)
             }
         }
+        .sheet(isPresented: $showFriendsAccountSheet, onDismiss: {
+            reloadSettings()
+        }) {
+            FriendsView(
+                cloud: cloud,
+                theme: currentTheme,
+                accentColor: accentColor,
+                onClose: {
+                    showFriendsAccountSheet = false
+                },
+                onOpenSettings: {
+                    showFriendsAccountSheet = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        showSettingsSheet = true
+                    }
+                },
+                onAvatarUpdated: {
+                    myAvatarImage = SharedStore.shared.loadMyAvatar()
+                    avatarFrame = SharedStore.shared.avatarFrameStyle
+                },
+                onToast: { msg in
+                    showToast(msg)
+                    posts = SharedStore.shared.loadPosts()
+                }
+            )
+        }
         .sheet(isPresented: $showFilterPTBSheet) {
             filterAndPTBSheet
                 .presentationDetents([.medium, .large])
@@ -285,6 +314,8 @@ struct ContentView: View {
         currentTheme = SharedStore.shared.cameraTheme
         accentColor = Color(hex: currentTheme.accentHex)
         currentProfileBadge = SharedStore.shared.profileBadge
+        myAvatarImage = SharedStore.shared.loadMyAvatar()
+        avatarFrame = SharedStore.shared.avatarFrameStyle
     }
 
     // MARK: - TAB 1: VERTICAL PAGING
@@ -367,7 +398,7 @@ struct ContentView: View {
             Spacer()
 
             Button {
-                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
+                showFriendsAccountSheet = true
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "person.2.fill")
@@ -385,19 +416,14 @@ struct ContentView: View {
             Spacer()
 
             Button {
-                withAnimation(.easeOut(duration: 0.2)) { selectedTab = 2 }
+                showFriendsAccountSheet = true
             } label: {
-                ZStack {
-                    Circle()
-                        .fill(Color.black.opacity(0.35))
-                        .frame(width: 44, height: 44)
-                    Text(String(SharedStore.shared.displayName.prefix(1)).uppercased())
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                }
-                .overlay(
-                    Circle()
-                        .stroke(accentColor, lineWidth: 2)
+                UserAvatarView(
+                    image: myAvatarImage,
+                    initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
+                    frameStyle: avatarFrame,
+                    accentColor: accentColor,
+                    size: 44
                 )
             }
         }

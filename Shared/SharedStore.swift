@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V12 Pixel-Aligned UI & Custom Badges Edition
+//  Locket O — V13 Chat, Avatar Frames, Gradient Themes & Widget Picker
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -25,6 +25,9 @@ final class SharedStore {
     private let goldSinceYearKey = "locketo_gold_since_year"
     private let profileBadgeKey = "locketo_profile_badge_v12"
     private let cameraThemeKey = "locketo_camera_theme"
+    private let avatarFrameKey = "locketo_avatar_frame_v13"
+    private let pinnedWidgetPostKey = "locketo_pinned_widget_post_v13"
+    private let messagesPrefixKey = "locketo_chat_messages_v13_"
 
     private let supabaseURLKey = "locketo_supabase_url"
     private let supabaseAnonKey = "locketo_supabase_anon_key"
@@ -235,19 +238,77 @@ final class SharedStore {
     var cameraTheme: CameraTheme {
         get {
             if let raw = userDefaults.string(forKey: cameraThemeKey) {
+                if let exact = CameraTheme(rawValue: raw) { return exact }
                 switch raw {
-                case "Xanh Pastel": return .skyBlue
-                case "Hồng Pastel": return .pink
-                case "Vàng Gold", "Locket Gold": return .gold
-                case "Tím Lavender", "Tím Neon": return .cyber
-                case "Xanh Biển": return .ocean
-                case "Đen Tuyền", "Tối Giản": return .mono
+                case "Locket Gold": return .gold
+                case "Tím Neon": return .cyber
+                case "Tối Giản": return .mono
                 default: return .skyBlue
                 }
             }
             return .skyBlue
         }
         set { userDefaults.set(newValue.rawValue, forKey: cameraThemeKey) }
+    }
+
+    var avatarFrameStyle: AvatarFrameStyle {
+        get {
+            if let raw = userDefaults.string(forKey: avatarFrameKey),
+               let style = AvatarFrameStyle(rawValue: raw) {
+                return style
+            }
+            return .theme
+        }
+        set { userDefaults.set(newValue.rawValue, forKey: avatarFrameKey) }
+    }
+
+    var myAvatarFileName: String { "my_profile_avatar.jpg" }
+
+    func saveMyAvatar(_ image: UIImage) {
+        let squared = image.fixedOrientation().croppedToSquare().resized(maxDimension: 400)
+        guard let data = squared.jpegData(compressionQuality: 0.85) else { return }
+        let fileURL = imagesFolderURL.appendingPathComponent(myAvatarFileName)
+        try? data.write(to: fileURL, options: .atomic)
+        imageCache.setObject(squared, forKey: myAvatarFileName as NSString)
+    }
+
+    func loadMyAvatar() -> UIImage? {
+        if let cached = imageCache.object(forKey: myAvatarFileName as NSString) {
+            return cached
+        }
+        let fileURL = imagesFolderURL.appendingPathComponent(myAvatarFileName)
+        guard let data = try? Data(contentsOf: fileURL),
+              let img = UIImage(data: data) else { return nil }
+        imageCache.setObject(img, forKey: myAvatarFileName as NSString)
+        return img
+    }
+
+    func clearMyAvatar() {
+        imageCache.removeObject(forKey: myAvatarFileName as NSString)
+        let fileURL = imagesFolderURL.appendingPathComponent(myAvatarFileName)
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    var pinnedWidgetPostID: String? {
+        get { userDefaults.string(forKey: pinnedWidgetPostKey) }
+        set {
+            userDefaults.set(newValue, forKey: pinnedWidgetPostKey)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    func loadMessages(with friendID: String) -> [ChatMessage] {
+        guard let data = userDefaults.data(forKey: messagesPrefixKey + friendID),
+              let decoded = try? JSONDecoder().decode([ChatMessage].self, from: data) else {
+            return []
+        }
+        return decoded.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    func saveMessages(_ messages: [ChatMessage], with friendID: String) {
+        if let data = try? JSONEncoder().encode(messages) {
+            userDefaults.set(data, forKey: messagesPrefixKey + friendID)
+        }
     }
 
     var widgetFrameMode: WidgetFrameMode {
@@ -412,12 +473,13 @@ final class SharedStore {
     }
 
     func pinToWidget(_ post: LocketPost) {
-        var posts = loadPosts()
-        posts.removeAll { $0.id == post.id }
-        var updated = post
-        updated.createdAt = Date()
-        posts.insert(updated, at: 0)
-        savePosts(posts)
+        pinnedWidgetPostID = post.id.uuidString
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func clearPinnedWidgetPost() {
+        pinnedWidgetPostID = nil
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func loadImage(fileName: String) -> UIImage? {

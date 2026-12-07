@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -31,18 +31,26 @@ struct LocketTimelineProvider: TimelineProvider {
     }
 
     private func loadLatestEntry() -> LocketWidgetEntry {
-        let posts = SharedStore.shared.loadPosts()
+        let snapshot = SharedStore.shared.loadWidgetSnapshot()
         let chosenPost: LocketPost?
-        if let pinnedID = SharedStore.shared.pinnedWidgetPostID,
-           let matched = posts.first(where: { $0.id.uuidString == pinnedID }) {
-            chosenPost = matched
+        let mode: WidgetFrameMode
+
+        if let snapshot, let snapPost = snapshot.post {
+            chosenPost = snapPost
+            mode = snapshot.frameMode
         } else {
-            chosenPost = posts.first
+            let posts = SharedStore.shared.loadPosts()
+            if let pinnedID = SharedStore.shared.pinnedWidgetPostID,
+               let matched = posts.first(where: { $0.id.uuidString == pinnedID }) {
+                chosenPost = matched
+            } else {
+                chosenPost = posts.first
+            }
+            mode = SharedStore.shared.widgetFrameMode
         }
 
-        let img = chosenPost.flatMap { SharedStore.shared.loadImage(fileName: $0.imageFileName)?.resized(maxDimension: 640) }
-        let mode = SharedStore.shared.widgetFrameMode
-        let frameImg = (mode == .customPNG) ? SharedStore.shared.loadCustomFrameImage()?.resized(maxDimension: 640) : nil
+        let img = chosenPost.flatMap { SharedStore.shared.loadImage(fileName: $0.imageFileName)?.resized(maxDimension: 600) }
+        let frameImg = (mode == .customPNG) ? SharedStore.shared.loadCustomFrameImage()?.resized(maxDimension: 600) : nil
         return LocketWidgetEntry(date: Date(), post: chosenPost, image: img, frameMode: mode, customFrameImage: frameImg)
     }
 }

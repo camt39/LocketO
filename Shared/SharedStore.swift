@@ -99,12 +99,13 @@ final class SharedStore {
 
     private lazy var ptbSession: URLSession = {
         let cfg = URLSessionConfiguration.default
-        cfg.httpMaximumConnectionsPerHost = 8
-        cfg.requestCachePolicy = .returnCacheDataElseLoad
-        cfg.urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 150 * 1024 * 1024, diskPath: "locketo_ptb_urlcache")
+        cfg.httpMaximumConnectionsPerHost = 6
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = URLCache(memoryCapacity: 8 * 1024 * 1024, diskCapacity: 0, diskPath: nil)
         return URLSession(configuration: cfg)
     }()
 
+    /// Only downloads & caches full-res PNG when the user actually selects a frame (keeps max 6 full PNGs on disk!)
     func loadOrDownloadPTBFrame(frame: RemotePTBFrame) async -> UIImage? {
         if let mem = ptbMemoryCache.object(forKey: frame.id as NSString) {
             return mem
@@ -116,14 +117,36 @@ final class SharedStore {
         }
         guard let url = URL(string: frame.imageURL) else { return nil }
         do {
-            let (data, resp) = try await ptbSession.data(from: url)
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            req.timeoutInterval = 20
+            let (data, resp) = try await ptbSession.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard code >= 200 && code < 300, let img = UIImage(data: data) else { return nil }
             try? data.write(to: fileURL, options: .atomic)
             ptbMemoryCache.setObject(img, forKey: frame.id as NSString)
+            pruneOldFullPTBFrames(maxKeep: 6)
             return img
         } catch {
             return nil
+        }
+    }
+
+    private func pruneOldFullPTBFrames(maxKeep: Int) {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(
+            at: ptbFramesFolderURL,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        let fullPNGs = urls.filter { !$0.lastPathComponent.hasSuffix("_thumb.png") && $0.pathExtension.lowercased() == "png" }
+        guard fullPNGs.count > maxKeep else { return }
+        let sorted = fullPNGs.sorted { a, b in
+            let dA = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let dB = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return dA > dB
+        }
+        for oldURL in sorted.dropFirst(maxKeep) {
+            try? fm.removeItem(at: oldURL)
         }
     }
 
@@ -134,6 +157,7 @@ final class SharedStore {
         return nil
     }
 
+    /// Downloads thumbnail preview WITHOUT saving the 1-4MB full-res PNG to disk!
     func loadOrDownloadPTBThumb(frame: RemotePTBFrame) async -> UIImage? {
         if let mem = ptbThumbCache.object(forKey: frame.id as NSString) {
             return mem
@@ -143,13 +167,109 @@ final class SharedStore {
             ptbThumbCache.setObject(img, forKey: frame.id as NSString)
             return img
         }
-        guard let full = await loadOrDownloadPTBFrame(frame: frame) else { return nil }
-        let thumb = full.resized(maxDimension: 260)
-        if let pngData = thumb.pngData() {
-            try? pngData.write(to: thumbURL, options: .atomic)
+        // If full PNG already exists locally, make thumb from it without hitting network
+        if let existingFull = loadCachedPTBFrame(id: frame.id) {
+            let thumb = existingFull.resized(maxDimension: 200)
+            if let pngData = thumb.pngData() {
+                try? pngData.write(to: thumbURL, options: .atomic)
+            }
+            ptbThumbCache.setObject(thumb, forKey: frame.id as NSString)
+            return thumb
         }
-        ptbThumbCache.setObject(thumb, forKey: frame.id as NSString)
-        return thumb
+        guard let url = URL(string: frame.imageURL) else { return nil }
+        do {
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            req.timeoutInterval = 20
+            let (data, resp) = try await ptbSession.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard code >= 200 && code < 300, let full = UIImage(data: data) else { return nil }
+            let thumb = full.resized(maxDimension: 200)
+            if let pngData = thumb.pngData() {
+                try? pngData.write(to: thumbURL, options: .atomic)
+            }
+            ptbThumbCache.setObject(thumb, forKey: frame.id as NSString)
+            return thumb
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - Storage Inspection & Cache Cleanup (Zero Data Loss for User Media)
+    private func folderByteSize(at url: URL) -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            if let sz = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                total += Int64(sz)
+            }
+        }
+        return total
+    }
+
+    func calculateStorageBreakdown() -> (ptbCacheBytes: Int64, mediaBytes: Int64) {
+        let fm = FileManager.default
+        var cacheBytes = folderByteSize(at: ptbFramesFolderURL)
+
+        // Include legacy locketo_ptb_urlcache folder in Caches if present
+        if let cachesDir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            let legacyURLCache = cachesDir.appendingPathComponent("locketo_ptb_urlcache", isDirectory: true)
+            cacheBytes += folderByteSize(at: legacyURLCache)
+        }
+        cacheBytes += Int64(URLCache.shared.currentDiskUsage)
+
+        // Include leftover temp camera/voice files
+        if let tmpFiles = try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: [.fileSizeKey]) {
+            for f in tmpFiles where f.lastPathComponent.hasPrefix("locketo_") {
+                if let sz = try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    cacheBytes += Int64(sz)
+                }
+            }
+        }
+
+        let mediaBytes = folderByteSize(at: imagesFolderURL)
+            + folderByteSize(at: videosFolderURL)
+            + folderByteSize(at: audioFolderURL)
+
+        return (cacheBytes, mediaBytes)
+    }
+
+    @discardableResult
+    func clearPTBAndTempCache() -> Int64 {
+        let before = calculateStorageBreakdown().ptbCacheBytes
+        let fm = FileManager.default
+
+        ptbMemoryCache.removeAllObjects()
+        ptbThumbCache.removeAllObjects()
+
+        if let urls = try? fm.contentsOfDirectory(at: ptbFramesFolderURL, includingPropertiesForKeys: nil) {
+            for u in urls { try? fm.removeItem(at: u) }
+        }
+        if let cachesDir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            let legacyURLCache = cachesDir.appendingPathComponent("locketo_ptb_urlcache", isDirectory: true)
+            try? fm.removeItem(at: legacyURLCache)
+        }
+        URLCache.shared.removeAllCachedResponses()
+
+        if let tmpFiles = try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil) {
+            for f in tmpFiles where f.lastPathComponent.hasPrefix("locketo_") {
+                try? fm.removeItem(at: f)
+            }
+        }
+
+        let after = calculateStorageBreakdown().ptbCacheBytes
+        return max(0, before - after)
+    }
+
+    static func formatByteSize(_ bytes: Int64) -> String {
+        let mb = Double(bytes) / (1024.0 * 1024.0)
+        if mb < 0.1 { return "0 MB" }
+        if mb < 10.0 { return String(format: "%.1f MB", mb) }
+        return String(format: "%.0f MB", mb)
     }
 
     func loadCachedPTBFrame(id: String) -> UIImage? {

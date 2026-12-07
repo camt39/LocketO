@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -100,41 +100,43 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { showSimpleGrid.toggle() }
-                } label: {
-                    Image(systemName: showSimpleGrid ? "calendar" : "square.grid.3x3.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 42, height: 42)
-                        .background(Color.black.opacity(0.28))
-                        .clipShape(Circle())
-                }
-
-                Spacer()
-
+            ZStack {
                 Text("Kỷ niệm")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
+                    .frame(maxWidth: .infinity, alignment: .center)
 
-                Spacer()
+                HStack {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { showSimpleGrid.toggle() }
+                    } label: {
+                        Image(systemName: showSimpleGrid ? "calendar" : "square.grid.3x3.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Color.black.opacity(0.28))
+                            .clipShape(Circle())
+                    }
 
-                Button {
-                    onOpenFriends?()
-                } label: {
-                    UserAvatarView(
-                        image: myAvatarImage,
-                        initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
-                        frameStyle: avatarFrame,
-                        accentColor: accentColor,
-                        size: 42
-                    )
+                    Spacer()
+
+                    Button {
+                        onOpenFriends?()
+                    } label: {
+                        UserAvatarView(
+                            image: myAvatarImage,
+                            initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
+                            frameStyle: avatarFrame,
+                            accentColor: accentColor,
+                            size: 44
+                        )
+                    }
                 }
             }
+            .frame(height: 44)
             .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 10)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
 
             if showSimpleGrid {
                 simpleThreeColumnGrid

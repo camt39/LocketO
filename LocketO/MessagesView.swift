@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -35,51 +35,51 @@ struct MessagesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Transparent Header matching Camera & History
-            HStack {
-                if let onBackToCamera {
-                    Button {
-                        onBackToCamera()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .bold))
-                            Text("Camera")
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        }
-                        .foregroundColor(accentColor)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.black.opacity(0.28))
-                        .clipShape(Capsule())
-                    }
-                } else {
-                    Color.clear.frame(width: 80, height: 36)
-                }
-
-                Spacer()
-
+            // Transparent Header — ZStack keeps "Tin nhắn" dead-center & clear of status bar
+            ZStack {
                 Text("Tin nhắn")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
+                    .frame(maxWidth: .infinity, alignment: .center)
 
-                Spacer()
+                HStack {
+                    if let onBackToCamera {
+                        Button {
+                            onBackToCamera()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 14, weight: .bold))
+                                Text("Camera")
+                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundColor(accentColor)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(Color.black.opacity(0.28))
+                            .clipShape(Capsule())
+                        }
+                    }
 
-                Button {
-                    onOpenFriendsAccount?()
-                } label: {
-                    UserAvatarView(
-                        image: myAvatarImage,
-                        initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
-                        frameStyle: avatarFrame,
-                        accentColor: accentColor,
-                        size: 40
-                    )
+                    Spacer()
+
+                    Button {
+                        onOpenFriendsAccount?()
+                    } label: {
+                        UserAvatarView(
+                            image: myAvatarImage,
+                            initial: String(SharedStore.shared.displayName.prefix(1)).uppercased(),
+                            frameStyle: avatarFrame,
+                            accentColor: accentColor,
+                            size: 44
+                        )
+                    }
                 }
             }
+            .frame(height: 44)
             .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 10)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
 
             if cloud.friends.isEmpty {
                 Spacer()

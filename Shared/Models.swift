@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -809,6 +809,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
     var authorName: String
     var authorBadgeID: String?
     var recipientIDs: [String]
+    var isPrivate: Bool
     var createdAt: Date
     var reactions: [String: Int]
 
@@ -830,6 +831,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
         authorName: String = "CamTu",
         authorBadgeID: String? = nil,
         recipientIDs: [String] = [],
+        isPrivate: Bool = false,
         createdAt: Date = Date(),
         reactions: [String: Int] = [:]
     ) {
@@ -848,6 +850,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
         self.authorName = authorName
         self.authorBadgeID = authorBadgeID
         self.recipientIDs = recipientIDs
+        self.isPrivate = isPrivate
         self.createdAt = createdAt
         self.reactions = reactions
     }
@@ -855,7 +858,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, imageFileName, videoFileName, videoDuration, remoteImageURL, caption, captionStyle
         case voiceFileName, voiceDuration, stickerEmoji, filterName, authorID, authorName, authorBadgeID
-        case recipientIDs, createdAt, reactions
+        case recipientIDs, isPrivate, createdAt, reactions
     }
 
     init(from decoder: Decoder) throws {
@@ -875,6 +878,7 @@ struct LocketPost: Codable, Identifiable, Equatable {
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? "CamTu"
         authorBadgeID = try c.decodeIfPresent(String.self, forKey: .authorBadgeID)
         recipientIDs = try c.decodeIfPresent([String].self, forKey: .recipientIDs) ?? []
+        isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         reactions = try c.decodeIfPresent([String: Int].self, forKey: .reactions) ?? [:]
     }

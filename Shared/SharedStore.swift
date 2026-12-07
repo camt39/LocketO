@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -162,19 +162,38 @@ final class SharedStore {
         return img
     }
 
+    private static func extractAppGroups(fromProvisionAt url: URL) -> [String] {
+        guard let data = try? Data(contentsOf: url),
+              let rawStr = String(data: data, encoding: .isoLatin1),
+              let startRange = rawStr.range(of: "<?xml"),
+              let endRange = rawStr.range(of: "</plist>") else {
+            return []
+        }
+        let xmlSlice = String(rawStr[startRange.lowerBound..<endRange.upperBound])
+        guard let plistData = xmlSlice.data(using: .utf8),
+              let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String] else {
+            return []
+        }
+        return groups.filter { !$0.isEmpty }
+    }
+
     private lazy var resolvedAppGroupID: String = {
         var candidates: [String] = []
 
-        // 1. ALTAppGroups in current bundle Info.plist
-        if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] {
-            candidates.append(contentsOf: altGroups.filter { !$0.isEmpty })
+        // 1. Read EXACT signed App Group directly from embedded.mobileprovision (100% accurate on SideStore/AltStore/ESign!)
+        if let provURL = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") {
+            candidates.append(contentsOf: Self.extractAppGroups(fromProvisionAt: provURL))
         }
 
-        // 2. If running inside Widget Extension (.appex), also read parent LocketO.app/Info.plist ALTAppGroups!
+        // 2. If running inside Widget Extension (.appex), also inspect parent LocketO.app/embedded.mobileprovision & Info.plist
         if Bundle.main.bundleURL.pathExtension == "appex" {
             let parentAppURL = Bundle.main.bundleURL
                 .deletingLastPathComponent() // PlugIns
                 .deletingLastPathComponent() // LocketO.app
+            let parentProvURL = parentAppURL.appendingPathComponent("embedded.mobileprovision")
+            candidates.append(contentsOf: Self.extractAppGroups(fromProvisionAt: parentProvURL))
             let parentPlistURL = parentAppURL.appendingPathComponent("Info.plist")
             if let dict = NSDictionary(contentsOf: parentPlistURL),
                let parentAlt = dict["ALTAppGroups"] as? [String] {
@@ -182,19 +201,23 @@ final class SharedStore {
             }
         }
 
-        // 3. Derive SideStore/AltStore Team-suffixed group from Bundle Identifier (e.g. com.camtu.locketo.TEAMID[.widget])
+        // 3. ALTAppGroups in current bundle Info.plist
+        if let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] {
+            candidates.append(contentsOf: altGroups.filter { !$0.isEmpty })
+        }
+
+        // 4. Derive SideStore/AltStore Team-suffixed group from Bundle Identifier
+        //    Handles BOTH `com.camtu.locketo.TEAMID.widget` AND `com.camtu.locketo.widget.TEAMID`!
         if let bid = Bundle.main.bundleIdentifier {
-            let cleanBID = bid.hasSuffix(".widget") ? String(bid.dropLast(".widget".count)) : bid
+            let cleanBID = bid.replacingOccurrences(of: ".widget", with: "")
             candidates.append("group.\(cleanBID)")
-            if cleanBID.hasPrefix("com.camtu.locketo.") {
-                let teamSuffix = String(cleanBID.dropFirst("com.camtu.locketo.".count))
-                if !teamSuffix.isEmpty {
-                    candidates.append("group.com.camtu.locketo.\(teamSuffix)")
-                }
+            let parts = cleanBID.split(separator: ".")
+            if let lastPart = parts.last, lastPart != "locketo" && lastPart != "widget" {
+                candidates.append("group.com.camtu.locketo.\(lastPart)")
             }
         }
 
-        // 4. Default base group
+        // 5. Default base group
         candidates.append("group.com.camtu.locketo")
 
         // Pick the FIRST group ID that iOS actually grants a shared container URL for!
@@ -414,7 +437,7 @@ final class SharedStore {
         get { userDefaults.string(forKey: pinnedWidgetPostKey) }
         set {
             userDefaults.set(newValue, forKey: pinnedWidgetPostKey)
-            WidgetCenter.shared.reloadAllTimelines()
+            syncWidgetSnapshot()
         }
     }
 
@@ -442,7 +465,7 @@ final class SharedStore {
         }
         set {
             userDefaults.set(newValue.rawValue, forKey: widgetFrameModeKey)
-            WidgetCenter.shared.reloadAllTimelines()
+            syncWidgetSnapshot()
         }
     }
 
@@ -469,7 +492,12 @@ final class SharedStore {
 
     func loadPosts() -> [LocketPost] {
         if let data = userDefaults.data(forKey: postsKey),
-           let decoded = try? JSONDecoder().decode([LocketPost].self, from: data) {
+           let decoded = try? JSONDecoder().decode([LocketPost].self, from: data),
+           !decoded.isEmpty {
+            return decoded.sorted { $0.createdAt > $1.createdAt }
+        }
+        if let fileData = try? Data(contentsOf: postsBackupFileURL),
+           let decoded = try? JSONDecoder().decode([LocketPost].self, from: fileData) {
             return decoded.sorted { $0.createdAt > $1.createdAt }
         }
         if let legacy = userDefaults.data(forKey: legacyPostsKey),
@@ -479,11 +507,48 @@ final class SharedStore {
         return []
     }
 
+    var widgetSnapshotFileURL: URL {
+        containerURL.appendingPathComponent("locketo_widget_snapshot.json")
+    }
+
+    var postsBackupFileURL: URL {
+        containerURL.appendingPathComponent("locketo_posts_shared.json")
+    }
+
     func savePosts(_ posts: [LocketPost]) {
         if let data = try? JSONEncoder().encode(posts) {
             userDefaults.set(data, forKey: postsKey)
+            try? data.write(to: postsBackupFileURL, options: .atomic)
+        }
+        syncWidgetSnapshot(posts: posts)
+    }
+
+    func syncWidgetSnapshot(posts: [LocketPost]? = nil) {
+        let allPosts = posts ?? loadPosts()
+        let chosen: LocketPost?
+        if let pinnedID = pinnedWidgetPostID,
+           let matched = allPosts.first(where: { $0.id.uuidString == pinnedID }) {
+            chosen = matched
+        } else {
+            chosen = allPosts.first
+        }
+        let snapshot = WidgetSharedSnapshot(
+            post: chosen,
+            frameMode: widgetFrameMode,
+            updatedAt: Date()
+        )
+        if let data = try? JSONEncoder().encode(snapshot) {
+            try? data.write(to: widgetSnapshotFileURL, options: .atomic)
         }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func loadWidgetSnapshot() -> WidgetSharedSnapshot? {
+        if let data = try? Data(contentsOf: widgetSnapshotFileURL),
+           let snap = try? JSONDecoder().decode(WidgetSharedSnapshot.self, from: data) {
+            return snap
+        }
+        return nil
     }
 
     @discardableResult
@@ -499,7 +564,8 @@ final class SharedStore {
         voiceDuration: Double = 0,
         stickerEmoji: String? = nil,
         filterName: String? = nil,
-        recipientIDs: [String] = []
+        recipientIDs: [String] = [],
+        isPrivate: Bool = false
     ) -> LocketPost? {
         let fileName = "\(id.uuidString).jpg"
         let fileURL = imagesFolderURL.appendingPathComponent(fileName)
@@ -551,6 +617,7 @@ final class SharedStore {
             authorName: displayName,
             authorBadgeID: profileBadge.rawValue,
             recipientIDs: recipientIDs,
+            isPrivate: isPrivate,
             createdAt: Date()
         )
 
@@ -713,7 +780,7 @@ final class SharedStore {
             try data.write(to: fileURL, options: .atomic)
             customWidgetFrameURLString = urlString
             widgetFrameMode = .customPNG
-            WidgetCenter.shared.reloadAllTimelines()
+            syncWidgetSnapshot()
             return true
         } catch {
             return false
@@ -785,4 +852,10 @@ final class HapticEngine {
         selectionGen.selectionChanged()
         selectionGen.prepare()
     }
+}
+
+struct WidgetSharedSnapshot: Codable {
+    let post: LocketPost?
+    let frameMode: WidgetFrameMode
+    let updatedAt: Date
 }

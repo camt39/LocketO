@@ -74,7 +74,11 @@ final class CameraManager: NSObject, ObservableObject {
 
     private func configureSession(position: AVCaptureDevice.Position) {
         session.beginConfiguration()
-        session.sessionPreset = .high
+        if session.canSetSessionPreset(.hd1280x720) {
+            session.sessionPreset = .hd1280x720
+        } else {
+            session.sessionPreset = .high
+        }
 
         if let current = currentVideoInput { session.removeInput(current) }
 
@@ -208,8 +212,22 @@ final class CameraManager: NSObject, ObservableObject {
             if let audioConn = self.movieOutput.connection(with: .audio) {
                 audioConn.isEnabled = self.isMicEnabled
             }
-            if let videoConn = self.movieOutput.connection(with: .video), videoConn.isVideoMirroringSupported {
-                videoConn.isVideoMirrored = self.isUsingFrontCamera
+            if let videoConn = self.movieOutput.connection(with: .video) {
+                if videoConn.isVideoMirroringSupported {
+                    videoConn.isVideoMirrored = self.isUsingFrontCamera
+                }
+                let codecs = self.movieOutput.availableVideoCodecTypes
+                if let codec: AVVideoCodecType = codecs.contains(.hevc) ? .hevc : (codecs.contains(.h264) ? .h264 : nil) {
+                    let compression: [String: Any] = [
+                        AVVideoAverageBitRateKey: 2_400_000,
+                        AVVideoExpectedSourceFrameRateKey: 30
+                    ]
+                    let outputSettings: [String: Any] = [
+                        AVVideoCodecKey: codec,
+                        AVVideoCompressionPropertiesKey: compression
+                    ]
+                    self.movieOutput.setOutputSettings(outputSettings, for: videoConn)
+                }
             }
 
             let tempURL = FileManager.default.temporaryDirectory

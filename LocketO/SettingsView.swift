@@ -1,5 +1,5 @@
 // ============================================================
-//  Locket O — V18 Ultra-Fluid 120Hz Micro-Interaction Engine
+//  Locket O — V19 Native UIKit Vertical Paging, Instant Shutter & Sliding Captions
 //  Crafted by @camtu (github.com/camt39)
 //  Copyright © 2026 @camtu. All rights reserved.
 // ============================================================
@@ -20,6 +20,10 @@ struct SettingsView: View {
     @State private var myOwnPosts: [LocketPost] = SharedStore.shared.loadPosts().filter { SharedStore.shared.isMyOwnPost($0) }
     @State private var isDownloadingFrame = false
     @State private var statusText: String?
+
+    @State private var ptbCacheSizeText: String = "Đang tính..."
+    @State private var mediaSizeText: String = "Đang tính..."
+    @State private var isClearingCache: Bool = false
 
     @State private var signatureTapCount = 0
     @State private var showEasterEggAlert = false
@@ -266,6 +270,61 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
 
+                Section("Dung lượng & Bộ nhớ đệm") {
+                    HStack {
+                        Text("Bộ nhớ đệm khung PTB")
+                        Spacer()
+                        Text(ptbCacheSizeText)
+                            .font(.subheadline.bold())
+                            .foregroundColor(Color(hex: cameraTheme.accentHex))
+                    }
+
+                    HStack {
+                        Text("Ảnh, Video & Ghi âm")
+                        Spacer()
+                        Text(mediaSizeText)
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.75))
+                    }
+
+                    Button {
+                        guard !isClearingCache else { return }
+                        isClearingCache = true
+                        HapticEngine.shared.medium()
+                        Task.detached(priority: .userInitiated) {
+                            let freed = SharedStore.shared.clearPTBAndTempCache()
+                            let stats = SharedStore.shared.calculateStorageBreakdown()
+                            await MainActor.run {
+                                ptbCacheSizeText = SharedStore.formatByteSize(stats.ptbCacheBytes)
+                                mediaSizeText = SharedStore.formatByteSize(stats.mediaBytes)
+                                isClearingCache = false
+                                let freedStr = SharedStore.formatByteSize(freed)
+                                statusText = freed > 0
+                                    ? "Đã dọn \(freedStr) bộ nhớ đệm khung PTB ✨"
+                                    : "Bộ nhớ đệm hiện đã sạch ✨"
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            if isClearingCache {
+                                ProgressView().padding(.trailing, 6)
+                            } else {
+                                Image(systemName: "trash.circle.fill")
+                                    .foregroundColor(Color(hex: cameraTheme.accentHex))
+                            }
+                            Text("Dọn bộ nhớ đệm khung PTB")
+                                .fontWeight(.semibold)
+                                .foregroundColor(Color(hex: cameraTheme.accentHex))
+                        }
+                    }
+                    .disabled(isClearingCache)
+
+                    Text("Chỉ xóa khung PTB tải sẵn và tệp tạm, giữ nguyên 100% ảnh, video và tài khoản của bạn.")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.65))
+                }
+                .listRowBackground(Color(hex: cameraTheme.surfaceHex).opacity(0.85))
+
                 Section("Thông tin") {
                     HStack {
                         Text("Tác giả")
@@ -277,7 +336,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Phiên bản")
                         Spacer()
-                        Text("18.0.0 • \(AppSignature.editionTag)")
+                        Text("21.0.0 • \(AppSignature.editionTag)")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                     }
@@ -325,6 +384,13 @@ struct SettingsView: View {
             } message: {
                 Text("\(AppSignature.secretMessage)\nMã chữ ký: \(AppSignature.watermarkID)")
             }
+        }
+        .task {
+            let stats = await Task.detached(priority: .utility) {
+                SharedStore.shared.calculateStorageBreakdown()
+            }.value
+            ptbCacheSizeText = SharedStore.formatByteSize(stats.ptbCacheBytes)
+            mediaSizeText = SharedStore.formatByteSize(stats.mediaBytes)
         }
         .preferredColorScheme(.dark)
     }

@@ -257,7 +257,7 @@ struct ContentView: View {
 
                     if let post = currentActiveFeedPost {
                         stickyHistoryBottomArea(for: post)
-                            .animation(.easeOut(duration: 0.18), value: SharedStore.shared.isMyOwnPost(post))
+                            .animation(.easeOut(duration: 0.18), value: post.id)
                     } else {
                         stickyHistoryDockRow(for: nil)
                             .padding(.bottom, 10)
@@ -315,6 +315,7 @@ struct ContentView: View {
             reloadSettings()
             posts = SharedStore.shared.loadPosts()
             rebuildFeedCaches()
+            SharedStore.shared.syncWidgetSnapshot(posts: posts)
             SharedStore.shared.prefetchThumbnails(fileNames: posts.prefix(30).map { $0.imageFileName })
             syncCameraSessionState()
             Task {
@@ -1616,7 +1617,21 @@ struct ContentView: View {
         let totalReactions = post.reactions.values.reduce(0, +)
 
         VStack(spacing: 14) {
-            if isMine {
+            if isMine && post.isPrivate {
+                // Private post: Locket-style "🔒 Riêng tư" pill
+                HStack(spacing: 7) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.65))
+                    Text("Riêng tư")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.65))
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 11)
+                .background(Color.white.opacity(0.14))
+                .clipShape(Capsule())
+            } else if isMine {
                 // Own post: "✨ Hoạt động" pill with mini viewer/reactor circles
                 Button {
                     HapticEngine.shared.light()
@@ -2597,7 +2612,8 @@ struct ContentView: View {
                 voiceDuration: audDur,
                 stickerEmoji: stick,
                 filterName: filt,
-                recipientIDs: recipients
+                recipientIDs: recipients,
+                isPrivate: sendPrivateOnly
             )
             if let vidURL { try? FileManager.default.removeItem(at: vidURL) }
             if let audURL { try? FileManager.default.removeItem(at: audURL) }
